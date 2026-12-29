@@ -1,0 +1,359 @@
+<title>Sundown Circuit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A playable 3D racing car game with drifting, five selectable cars and four tracks: meadow and coast, desert, snow mountain and a night street circuit. Race seven rivals for three laps with keyboard or touch controls. Graphics effects such as PBR materials, atmospheric scattering, reflections and soft shadows can each be switched on or off.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one full-height stage. Timing-screen HUD in the corners, menus laid over the live road.
+   The game keeps one dark cabinet look in both viewer themes. */
+:root{
+  --bezel:#0c1220; --slab:rgba(13,20,36,.86); --line:rgba(247,243,232,.22);
+  --paper:#f7f3e8; --muted:#aab5ca; --flag:#ffcc2f; --flag-ink:#171204; --kerb:#ff5a4f; --go:#45e08a;
+  --display:"Barlow Condensed","Arial Narrow","Roboto Condensed",sans-serif;
+  --body:"Barlow","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bezel);color:var(--paper);font-family:var(--body);overflow:hidden;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+#stage{position:relative;width:100%;height:100%;max-width:1440px;margin:0 auto;border-radius:12px;overflow:hidden;
+  container-type:size;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#2a74d0}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+/* HUD */
+#hud{position:absolute;inset:0;pointer-events:none;font-family:var(--display);font-variant-numeric:tabular-nums}
+.slab{background:var(--slab);padding:6px 18px;clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+.k{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700;line-height:1.1}
+.tl{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.row{display:flex;gap:4px;align-items:stretch}
+.pos b{display:inline-block;font-size:56px;font-style:italic;font-weight:800;line-height:.95;color:var(--flag)}
+.pos small{font-size:22px;font-weight:700;color:var(--muted)}
+.pos.pop b{animation:pop .45s ease-out}
+@keyframes pop{0%{transform:scale(1.3);color:var(--go)}100%{transform:scale(1)}}
+.laps{min-width:150px}
+.laps .lapline{font-size:18px;font-weight:700;text-transform:uppercase;line-height:1.2}
+#hTime{font-size:32px;font-weight:700;font-style:italic;line-height:1.05}
+.laps .best{font-size:15px;color:var(--muted);font-weight:600}
+.gap{display:flex;gap:12px;align-items:baseline;font-size:18px;font-weight:700;padding-block:3px}
+.gap .k{display:inline}
+#hGapName{text-transform:uppercase}
+.tr{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#map{width:clamp(84px,19cqmin,150px);height:auto;aspect-ratio:1;background:var(--slab);border-radius:10px}
+.tools{display:flex;gap:4px;pointer-events:auto}
+.tool{width:40px;height:36px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--slab);border:0;border-radius:6px}
+.tool svg{width:20px;height:20px;fill:none;stroke:var(--paper);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tool[aria-pressed="false"] .wave{display:none}
+.tool[aria-pressed="true"] .cross{display:none}
+.br{position:absolute;right:12px;bottom:12px}
+.speed{min-width:178px;text-align:right;padding:8px 20px 6px}
+.leds{display:flex;gap:3px;justify-content:flex-end;margin-bottom:2px}
+.leds i{width:11px;height:7px;background:rgba(247,243,232,.14)}
+.leds i.on{background:var(--go)}
+.leds i.on:nth-child(n+7){background:var(--flag)}
+.leds i.on:nth-child(n+10){background:var(--kerb)}
+#hSpeed{font-size:58px;font-style:italic;font-weight:800;line-height:.95}
+.speed small{font-size:16px;color:var(--muted);font-weight:700;margin-left:4px}
+.gear{float:left;text-align:left;margin-top:8px}
+.gear b{font-size:34px;line-height:1;color:var(--flag)}
+.bl{position:absolute;left:12px;bottom:12px}
+.boost{width:clamp(150px,24cqw,240px);padding-block:8px 10px}
+.meter{height:12px;background:rgba(247,243,232,.14);margin-top:5px}
+#hBoost{display:block;height:100%;width:50%;background:var(--flag)}
+.boost.slip .k{color:var(--go)}
+.boost.slip #hBoost{background:var(--go)}
+
+#toast{position:absolute;top:31%;left:0;right:0;text-align:center;pointer-events:none;font-family:var(--display);font-style:italic;font-weight:800;
+  font-size:clamp(30px,8cqmin,68px);line-height:1;color:var(--paper);text-shadow:0 3px 0 rgba(0,0,0,.5);text-transform:uppercase;opacity:0;transition:opacity .18s;padding:0 12px}
+#toast.show{opacity:1}
+#lamps{position:absolute;top:16%;left:50%;transform:translateX(-50%);display:flex;gap:10px;padding:12px 16px;background:#0a0c11;border-radius:12px}
+#lamps i{width:clamp(22px,6cqmin,42px);aspect-ratio:1;border-radius:50%;background:#2b1517}
+#lamps i.on{background:#ff2e20;box-shadow:0 0 18px #ff2e20}
+
+/* Menus */
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;overflow:auto;padding:clamp(12px,4cqmin,48px);
+  background:linear-gradient(90deg,rgba(7,10,22,.72),rgba(7,10,22,.1) 75%)}
+.overlay.center{align-items:center;background:rgba(7,10,22,.55)}
+.panel{width:min(430px,100%);margin:auto 0;background:var(--slab);border-radius:14px;padding:clamp(16px,4cqmin,28px);display:flex;flex-direction:column;gap:14px;flex:none}
+.chequer{width:96px;height:16px;background:conic-gradient(var(--paper) 25%,#05070c 0 50%,var(--paper) 0 75%,#05070c 0) 0 0/16px 16px}
+h1,h2{margin:0;font-family:var(--display);font-style:italic;font-weight:800;text-transform:uppercase;text-wrap:balance}
+h1{font-size:clamp(42px,10cqmin,68px);line-height:.9}
+h1 span{display:block;color:var(--flag)}
+h2{font-size:clamp(34px,9cqmin,52px);line-height:.95}
+.panel p{margin:0;line-height:1.45;font-size:15px}
+.muted{color:var(--muted)}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;margin-bottom:6px}
+.seg{display:flex;gap:6px}
+.seg label{flex:1;min-width:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;text-align:center;padding:7px 4px;border:2px solid var(--line);border-radius:6px;font-family:var(--display);font-weight:700;font-size:20px;text-transform:uppercase;cursor:pointer}
+.seg input:checked+span{background:var(--paper);border-color:var(--paper);color:var(--bezel)}
+.seg input:focus-visible+span{outline:3px solid var(--flag);outline-offset:2px}
+button{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.03em;cursor:pointer;color:var(--paper);background:transparent;border:2px solid var(--line);border-radius:6px;font-size:19px;padding:8px 16px;white-space:nowrap}
+button.primary{background:var(--flag);border-color:var(--flag);color:var(--flag-ink);font-size:28px;font-style:italic;font-weight:800;padding:9px 24px}
+button:hover{filter:brightness(1.1)}
+button:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns .primary{flex:1}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px;align-items:center}
+.keys dt{color:var(--muted)}
+.keys dd{margin:0}
+kbd{display:inline-block;min-width:24px;text-align:center;font:600 12px/1.6 var(--body);border:1px solid var(--line);border-bottom-width:3px;border-radius:5px;padding:0 6px;margin-right:2px}
+.touchonly{display:none}
+#menu .panel{width:min(470px,100%);gap:9px}
+#menu h1{font-size:clamp(24px,8.4cqw,34px)}
+#menu h1 span{display:inline;margin-right:.22em}
+#menu .chequer{display:none}
+#menu .btns{position:sticky;bottom:0;background:#101829;margin-inline:-8px;padding:8px;border-radius:8px;z-index:1}
+#menu .panel .seg span{padding-block:4px}
+.seg.tracks{flex-wrap:wrap}
+.seg.tracks label{flex:1 1 40%}
+.seg.tracks span{font-size:18px;padding:5px 4px}
+.hint{display:block;margin-top:5px;font-size:13px;color:var(--muted);line-height:1.35}
+.car{display:flex;align-items:center;gap:8px}
+.car button{width:42px;padding:6px 0;flex:none}
+.car div{flex:1;min-width:0;text-align:center}
+.car b{display:block;font-family:var(--display);font-size:24px;font-weight:800;font-style:italic;text-transform:uppercase;line-height:1.05}
+.stats{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 10px;margin-top:7px;font-size:12px;color:var(--muted);align-items:center}
+.stats i{height:7px;background:rgba(247,243,232,.14)}
+.stats i b{display:block;height:100%;background:var(--flag);width:50%}
+#swatches{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#swatches button{width:28px;height:22px;padding:0;border:2px solid var(--line);border-radius:5px}
+#swatches button[aria-pressed="true"]{border-color:var(--paper);outline:2px solid var(--paper);outline-offset:1px}
+details summary{cursor:pointer;font-size:14px;color:var(--muted)}
+details .keys{margin-top:8px}
+.switches{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:5px 12px}
+.sw{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer}
+.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw i{width:34px;height:20px;border-radius:10px;background:rgba(247,243,232,.2);position:relative;flex:none;transition:background .15s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--paper);transition:transform .15s}
+.sw input:checked+i{background:var(--go)}
+.sw input:checked+i::after{transform:translateX(14px);background:#06170d}
+.sw input:focus-visible+i{outline:3px solid var(--flag);outline-offset:2px}
+#fxPanel{background:linear-gradient(90deg,rgba(7,10,22,.45),rgba(7,10,22,0) 60%)}
+#fxPanel .panel{width:min(440px,100%);gap:11px}
+#loading{background:var(--bezel)}
+#loadBar{display:block;height:100%;width:4%;background:var(--flag);transition:width .2s}
+.is-touch .touchonly{display:block}
+.is-touch details{display:none}
+table{width:100%;border-collapse:collapse;font-family:var(--display);font-size:19px;font-variant-numeric:tabular-nums;text-transform:uppercase}
+td{padding:2px 8px;border-bottom:1px solid var(--line);font-weight:600}
+td:last-child{text-align:right}
+td:first-child{width:2.2em;color:var(--muted)}
+td i{display:inline-block;width:9px;height:14px;margin-right:8px;transform:skewX(-12deg)}
+tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
+
+/* Touch controls */
+#touch{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:12px;pointer-events:none}
+#touch .grp{display:flex;gap:10px;pointer-events:auto;align-items:flex-end}
+.tbtn{width:clamp(58px,18cqmin,90px);height:clamp(58px,18cqmin,90px);border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(13,20,36,.6);border:2px solid rgba(247,243,232,.55);touch-action:none;font-size:clamp(13px,3.8cqmin,18px);letter-spacing:0;-webkit-tap-highlight-color:transparent}
+.tbtn svg{width:42%;height:42%;fill:currentColor}
+.tbtn.on{background:var(--paper);color:var(--bezel)}
+#tBoost{--charge:.5;border:0;background:conic-gradient(var(--flag) calc(var(--charge) * 360deg),rgba(13,20,36,.6) 0);position:relative;isolation:isolate}
+#tBoost::before{content:"";position:absolute;inset:6px;border-radius:50%;background:rgba(13,20,36,.88);z-index:-1}
+#tBoost.on::before{background:var(--flag)}
+#tBoost.on{color:var(--flag-ink)}
+
+@container (max-width:620px){
+  .tl{top:8px;left:8px}
+  .tr{top:8px;right:8px}
+  .pos b{font-size:40px}
+  .pos small{font-size:17px}
+  .slab{padding-inline:13px}
+  .laps{min-width:112px}
+  #hTime{font-size:24px}
+  .laps .lapline{font-size:15px}
+  .laps .best{font-size:13px}
+  .gap{font-size:15px}
+  .overlay,.overlay.center{align-items:center;background:rgba(7,10,22,.5)}
+  #touch{padding:8px}
+  #touch .grp{gap:6px}
+  .tbtn{width:56px;height:56px;font-size:12px}
+  #menu{align-items:flex-end;justify-content:flex-end;background:linear-gradient(0deg,rgba(7,10,22,.6),rgba(7,10,22,0))}
+}
+.is-touch .speed{min-width:0;padding:4px 16px}
+.is-touch .speed .leds,.is-touch .speed .gear{display:none}
+.is-touch #hSpeed{font-size:32px}
+@container (max-aspect-ratio:1/1){ #lamps{top:30%} }
+@container (max-height:470px){
+  .panel{gap:8px;padding:12px 18px}
+  .panel .chequer{display:none}
+  h1{font-size:38px}
+  h1 span{display:inline;margin-right:.22em}
+  h2{font-size:30px}
+  .panel p{font-size:13px;line-height:1.35}
+  legend{margin-bottom:3px}
+  .seg span{font-size:17px;padding:3px}
+  button.primary{font-size:21px;padding:5px 18px}
+  button{padding-block:5px}
+  .keys{grid-template-columns:auto 1fr auto 1fr;gap:2px 10px;font-size:12px}
+  .switches{grid-template-columns:1fr 1fr;gap:2px 8px}
+  .sw{font-size:12px}
+  table{font-size:14px;line-height:1.15}
+  td{padding:0 8px}
+  #lamps{top:20%}
+}
+@media (prefers-reduced-motion:reduce){ .pos.pop b{animation:none} #toast{transition:none} }
+</style>
+
+<div id="stage">
+  <canvas id="cv" role="img" aria-label="3D race view from behind your car"></canvas>
+
+  <div id="hud" hidden>
+    <div class="tl" id="tl">
+      <div class="row">
+        <div class="slab pos" id="posBox"><span class="k">Pos</span><b id="hPos">8</b><small>/8</small></div>
+        <div class="slab laps">
+          <div class="lapline">Lap <span id="hLap">1/3</span></div>
+          <div id="hTime">0:00.00</div>
+          <div class="best">Best <span id="hBest">-:--.--</span></div>
+        </div>
+      </div>
+      <div class="slab gap"><span class="k" id="hGapLabel">Ahead</span><span id="hGapName">-</span><span id="hGapTime"></span></div>
+    </div>
+    <div class="tr">
+      <canvas id="map" width="300" height="300" aria-hidden="true"></canvas>
+      <div class="tools">
+        <button class="tool" id="bSound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+        <button class="tool" id="bFull" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button class="tool" id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+      </div>
+    </div>
+    <div class="br" id="br">
+      <div class="slab speed" id="speedBox">
+        <div class="leds" id="leds"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="gear"><span class="k">Gear</span><b id="hGear">1</b></div>
+        <b id="hSpeed">0</b><small>km/h</small>
+      </div>
+    </div>
+    <div class="bl" id="bl">
+      <div class="slab boost" id="boostBox"><span class="k" id="hBoostLabel">Boost &middot; Space</span><div class="meter"><i id="hBoost"></i></div></div>
+    </div>
+  </div>
+
+  <div id="lamps" hidden><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="toast" aria-live="polite"></div>
+
+  <div id="touch" hidden>
+    <div class="grp">
+      <button class="tbtn" id="tLeft" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M17 3 5 12l12 9z"/></svg></button>
+      <button class="tbtn" id="tRight" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M7 3l12 9-12 9z"/></svg></button>
+    </div>
+    <div class="grp">
+      <button class="tbtn" id="tBrake">Brake</button>
+      <button class="tbtn" id="tDrift">Drift</button>
+      <button class="tbtn" id="tBoost">Boost</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="fxPanel" hidden>
+    <div class="panel">
+      <h2>Effects</h2>
+      <div class="switches">
+        <label class="sw"><input type="checkbox" id="fx_pbr" checked><i></i>PBR materials</label>
+        <label class="sw"><input type="checkbox" id="fx_atmos" checked><i></i>Atmospheric scattering</label>
+        <label class="sw"><input type="checkbox" id="fx_noise" checked><i></i>Procedural noise</label>
+        <label class="sw"><input type="checkbox" id="fx_normal" checked><i></i>Normal maps</label>
+        <label class="sw"><input type="checkbox" id="fx_rough" checked><i></i>Roughness maps</label>
+        <label class="sw"><input type="checkbox" id="fx_ao" checked><i></i>Ambient occlusion</label>
+        <label class="sw"><input type="checkbox" id="fx_hdri" checked><i></i>HDR sky lighting</label>
+        <label class="sw"><input type="checkbox" id="fx_soft" checked><i></i>Soft shadows</label>
+        <label class="sw"><input type="checkbox" id="fx_reflect" checked><i></i>Planar reflections</label>
+        <label class="sw"><input type="checkbox" id="fx_sss" checked><i></i>Subsurface scattering</label>
+        <label class="sw"><input type="checkbox" id="fx_particles" checked><i></i>Particles</label>
+        <label class="sw"><input type="checkbox" id="fx_blur" checked><i></i>Motion blur</label>
+        <label class="sw"><input type="checkbox" id="fx_grade" checked><i></i>Color grade</label>
+      </div>
+      <fieldset><legend class="k">Color grade look</legend><div class="seg"><label><input type="radio" name="grade" value="golden" id="grade_golden"><span>Golden</span></label><label><input type="radio" name="grade" value="teal" id="grade_teal"><span>Teal</span></label><label><input type="radio" name="grade" value="film" id="grade_film"><span>Film</span></label><label><input type="radio" name="grade" value="noir" id="grade_noir"><span>Noir</span></label></div></fieldset>
+      <fieldset><legend class="k">Quality</legend><div class="seg"><label><input type="radio" name="quality" value="low" id="quality_low"><span>Low</span></label><label><input type="radio" name="quality" value="medium" id="quality_medium"><span>Medium</span></label><label><input type="radio" name="quality" value="high" id="quality_high"><span>High</span></label></div></fieldset>
+      <div class="btns"><button class="primary" id="fxDone">Done</button></div>
+    </div>
+  </div>
+
+  <div class="overlay center" id="loading">
+    <div class="panel">
+      <h2>Building the circuit</h2>
+      <p class="muted" id="loadStep" aria-live="polite">Loading 3D graphics</p>
+      <div class="meter"><i id="loadBar"></i></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="menu" hidden>
+    <div class="panel">
+      <div class="chequer" aria-hidden="true"></div>
+      <h1><span>Sundown</span>Circuit</h1>
+      <p>Three laps. You start last of eight.</p>
+      <fieldset>
+        <legend class="k">Track</legend>
+        <div class="seg tracks">
+          <label><input type="radio" name="track" value="sundown" id="tr_sundown"><span>Sundown</span></label>
+          <label><input type="radio" name="track" value="dune" id="tr_dune"><span>Dune Run</span></label>
+          <label><input type="radio" name="track" value="frost" id="tr_frost"><span>Frost Peak</span></label>
+          <label><input type="radio" name="track" value="neon" id="tr_neon"><span>Midnight Bay</span></label>
+        </div>
+        <span class="hint" id="trackBlurb"></span>
+      </fieldset>
+      <fieldset>
+        <legend class="k">Car</legend>
+        <div class="car"><button type="button" id="carPrev" aria-label="Previous car">&lsaquo;</button><div aria-live="polite"><b id="carName">Falcon GT</b><span class="hint" id="carBlurb"></span></div><button type="button" id="carNext" aria-label="Next car">&rsaquo;</button></div>
+        <div class="stats"><span>Speed</span><i><b id="sTop"></b></i><span>Pickup</span><i><b id="sAcc"></b></i><span>Grip</span><i><b id="sGrip"></b></i><span>Drift</span><i><b id="sDrift"></b></i></div>
+        <div id="swatches"></div>
+      </fieldset>
+      <fieldset>
+        <legend class="k">Rivals</legend>
+        <div class="seg">
+          <label><input type="radio" name="diff" value="0" id="d0"><span>Rookie</span></label>
+          <label><input type="radio" name="diff" value="1" id="d1" checked><span>Pro</span></label>
+          <label><input type="radio" name="diff" value="2" id="d2"><span>Ace</span></label>
+        </div>
+      </fieldset>
+      <div class="btns"><button class="primary" id="bStart">Start race</button><button id="bFx">Effects</button></div>
+      <details><summary>Controls</summary><dl class="keys">
+        <dt>Steer</dt><dd><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd></dd>
+        <dt>Gas</dt><dd><kbd>&uarr;</kbd> or <kbd>W</kbd></dd>
+        <dt>Brake, reverse</dt><dd><kbd>&darr;</kbd> or <kbd>S</kbd></dd>
+        <dt>Drift</dt><dd><kbd>Shift</kbd> or <kbd>K</kbd> while turning</dd>
+        <dt>Spin 360</dt><dd>Hold drift and <kbd>&darr;</kbd> while turning</dd>
+        <dt>Boost</dt><dd><kbd>Space</kbd></dd>
+        <dt>Pause</dt><dd><kbd>P</kbd> &nbsp;Mute <kbd>M</kbd></dd>
+      </dl></details>
+      <p class="touchonly">Gas is automatic. Steer with your left thumb, drift and boost with your right.</p>
+      <p class="muted">Hold drift through a bend, then let go for a burst of speed. Add the brake to spin a full 360.</p>
+      <p id="record" class="muted" hidden></p>
+    </div>
+  </div>
+
+  <div class="overlay center" id="paused" hidden>
+    <div class="panel">
+      <h2>Paused</h2>
+      <div class="btns">
+        <button class="primary" id="bResume">Resume</button>
+        <button id="bRestart">Restart</button>
+        <button id="bFx2">Effects</button>
+        <button id="bQuit">Main menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay center" id="result" hidden>
+    <div class="panel">
+      <div class="chequer" aria-hidden="true"></div>
+      <h2 id="rHead">Finished</h2>
+      <p id="rSub" class="muted"></p>
+      <table><tbody id="rTable"></tbody></table>
+      <div class="btns"><button class="primary" id="bAgain">Race again</button><button id="bMenu">Main menu</button></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script>
+/*GFX*/
+</script>
+<script>
+/*GAME*/
+</script>
