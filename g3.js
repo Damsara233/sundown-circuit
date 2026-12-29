@@ -120,7 +120,7 @@ function makeCar(style, color, num) {
     const pivot = new T.Group(), spin = new T.Group(); pivot.position.set(x, .385 * S.tyre, z); pivot.add(spin); group.add(pivot);
     spin.scale.set(z < 0 ? 1.12 : 1, S.tyre, S.tyre);
     add(geo.tire, carShared.tire, spin, true); add(geo.rim, carShared.rim, spin, true);
-    wheels.push({ pivot, spin, front:z > 0 });
+    wheels.push({ pivot, spin, front:z > 0, y:pivot.position.y });
   }
   const sh = new T.Mesh(new T.PlaneGeometry(2.9, 5.4), carShared.shadow); sh.rotation.x = -Math.PI / 2; sh.position.y = .025; sh.renderOrder = 1; group.add(sh);
   hidden.push(sh);
@@ -517,6 +517,14 @@ function setCamera(view, dt) {
     const cx = o.x - o.tz * camLat, cz = o.z + o.tx * camLat;
     const back = Math.atan2(o.tz, o.tx) + camYaw, ahead = Math.atan2(l.tz, l.tx) + camYaw, r = 6.9 + tall * .6;
     camera.position.set(cx - Math.cos(back) * r, 2.5 + tall * .7, cz - Math.sin(back) * r);
+    // keep the camera out of the grandstands when the car is right up against them
+    const lat = camLat - r * Math.sin(camYaw), limit = 1.3 * HALF;
+    if (Math.abs(lat) > limit) {
+      const at0 = Math.floor((p.dist - r * Math.cos(camYaw) / M) / SEG);
+      let wall = false;
+      for (let k = -14; k <= 14 && !wall; k++) wall = G.segs[mod(at0 + k, N)].sprites.some(s => s.kind === 'stand' && Math.sign(s.offset) === Math.sign(lat));
+      if (wall) { const fix = Math.sign(lat) * limit - lat; camera.position.x -= o.tz * fix; camera.position.z += o.tx * fix; }
+    }
     camera.lookAt(cx + Math.cos(ahead) * 9, .75 + tall * .2, cz + Math.sin(ahead) * 9);
     const sp = p.speed / G.maxs;
     fov += sp * 7 + (p.boosting ? 7 : 0);
@@ -542,22 +550,17 @@ function setCamera(view, dt) {
 /* ---------- per-frame world update ---------- */
 let playerCar, rivalCars = [], time = 0, lastBoost = false;
 const prevVP = () => post.comp.uniforms.uPrevVP.value;
-function placeCar(car, d, x, steer, speed, dt, roll, pitch, yaw, drifting) {
+function placeCar(car, d, x, steer, speed, dt, sus, yaw) {
   const f = at(d, x, tmpC);
   car.group.position.set(f.x, 0, f.z);
   car.group.rotation.y = Math.atan2(f.tx, f.tz) - (yaw || 0);
-  // suspension: the body is a damped spring, so it leans, squats and dives and then settles
-  const sus = car.sus || (car.sus = [0, 0, 0, 0]);
-  for (let left = Math.min(dt, .1); left > 0; left -= 1 / 120) {
-    const h = Math.min(left, 1 / 120);
-    sus[1] += ((roll - sus[0]) * 130 - sus[1] * 13) * h; sus[0] += sus[1] * h;
-    sus[3] += ((pitch - sus[2]) * 150 - sus[3] * 14) * h; sus[2] += sus[3] * h;
-  }
-  const rough = Math.abs(x) > 1.02 && !G.reduced ? Math.min(1, Math.abs(speed) / G.maxs * 2.5) : 0;
-  car.body.rotation.z = sus[0] + rough * Math.sin(d * .011) * .012; car.body.rotation.x = sus[2] + rough * Math.sin(d * .017) * .008;
-  car.body.position.y = (car.rest || (car.rest = car.body.position.y || 1e-9)) + rough * Math.abs(Math.sin(d * .023)) * .035;
+  // the physics runs the springs; here the body and each wheel simply show the result
+  car.body.position.y = sus.h; car.body.rotation.x = sus.pitch; car.body.rotation.z = sus.roll;
   const spin = speed * M * dt / .385;
-  for (const w of car.wheels) { w.spin.rotation.x = (w.spin.rotation.x + spin) % 6.2832; if (w.front) w.pivot.rotation.y = -steer; }
+  car.wheels.forEach((w, i) => {
+    w.spin.rotation.x = (w.spin.rotation.x + spin) % 6.2832; w.pivot.position.y = w.y + sus.w[i];
+    if (w.front) w.pivot.rotation.y = -steer;
+  });
   const inTun = tunnelAmt(mod(Math.floor(d / SEG), N));
   if (fx.hdri) for (const m of car.mats) m.envMapIntensity = m.userData.env * lerp(1, .18, inTun) * (fx.pbr ? 1 : .35);
   car.group.updateMatrixWorld();
@@ -629,7 +632,7 @@ function update(view, dt) {
   setDaylight(state === 'menu' ? .44 : p.done ? Math.max(.93, p.dist / (3 * TRACK)) : p.dist / (3 * TRACK));
   const night = G.theme === 'night';
   const sp = p.speed / G.maxs, paused = state === 'paused', mdt = paused ? 0 : dt;
-  const fwd = Object.assign({}, placeCar(playerCar, p.dist, p.x, p.delta || 0, p.speed, mdt, clamp(-(p.ay || 0) * .0016, -.07, .07), clamp(-(p.ax || 0) * .0011, -.028, .042), p.yaw));
+  const fwd = Object.assign({}, placeCar(playerCar, p.dist, p.x, p.delta || 0, p.wheelSpeed === undefined ? p.speed : p.wheelSpeed / M, mdt, p.sus, p.yaw));
   if (!paused) layRubber(playerCar, state === 'racing' && (!!p.drift || (p.braking && sp > .45)));
   const tun = tunnelAmt(mod(Math.floor(p.dist / SEG), N));
   playerCar.tail.color.setRGB(p.braking ? 9 : 1.3, p.braking ? .35 : .03, .02);
@@ -639,7 +642,7 @@ function update(view, dt) {
     const c = rivalCars[i], gap = mod(r.dist - p.dist + TRACK / 2, TRACK) - TRACK / 2;
     c.group.visible = Math.abs(gap) * M < 520;
     if (!c.group.visible) return;
-    const f = placeCar(c, r.dist, r.x, r.steer * .12, r.speed, mdt, clamp(-(r.ay || 0) * .0014, -.06, .06), 0, r.yaw);
+    const f = placeCar(c, r.dist, r.x, r.steer * .12, r.speed, mdt, r.sus, r.yaw);
     c.head.color.setRGB(lights ? 3.5 : .8, lights ? 3.2 : .8, lights ? 2.5 : .75);
     c.tail.color.setRGB(1.3, .03, .02);
     if (fx.particles && !paused && state !== 'menu' && Math.abs(gap) * M < 70) wheelSpray(c, 'r' + i, r.dist, r.x, r.speed, dt, f, false);

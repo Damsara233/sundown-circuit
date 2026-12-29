@@ -170,6 +170,49 @@ const events = [];
 const keys = { left:false, right:false, gas:false, brake:false, boost:false, drift:false };
 const pad = { left:false, right:false, brake:false, boost:false, drift:false };
 let touchMode = false;
+
+/* ---------- game controller (Gamepad API, standard layout: Xbox, PlayStation and most others) ---------- */
+const stick = { steer:0, gas:0, brake:0, boost:false, drift:false };
+let padHeld = [], padSeen = false;
+function gamepad() {
+  try {
+    const list = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(g => g && g.connected);
+    return list.find(g => g.mapping === 'standard') || list[0] || null;
+  } catch (e) { return null; }                               // some embedded pages are not allowed to read controllers
+}
+function pollPad() {
+  const gp = gamepad();
+  if (!gp) { Object.assign(stick, { steer:0, gas:0, brake:0, boost:false, drift:false }); padHeld = []; return; }
+  const val = i => gp.buttons[i] ? gp.buttons[i].value : 0;
+  const held = gp.buttons.map(b => b.pressed || b.value > .5);
+  const hit = i => held[i] && !padHeld[i];
+  // left stick with a dead zone and a gentle curve, so small movements are precise; the d-pad also steers
+  const ax = gp.axes[0] || 0, mag = clamp((Math.abs(ax) - .12) / .83, 0, 1);
+  stick.steer = held[14] ? -1 : held[15] ? 1 : Math.sign(ax) * Math.pow(mag, 1.4);
+  const dead = v => v < .05 ? 0 : clamp((v - .05) / .9, 0, 1);
+  stick.gas = dead(val(7)); stick.brake = dead(val(6));       // right and left triggers
+  stick.drift = !!(held[0] || held[4]);                       // A / cross, or LB
+  stick.boost = !!(held[2] || held[5]);                       // X / square, or RB
+  const busyWith = stick.gas || stick.brake || mag || held.some(Boolean);
+  if (busyWith && touchMode) setTouch(false);
+  if (!padSeen && busyWith) { padSeen = true; toast('Controller ready', 1.4); }
+  if (!fxOpen && ready && !busy) {
+    if (state === 'menu') {
+      if (hit(0) || hit(9)) startFull();
+      else if (hit(14)) pickCar(carIdx - 1);
+      else if (hit(15)) pickCar(carIdx + 1);
+    } else if (state === 'paused') {
+      if (hit(0) || hit(9)) resume(); else if (hit(1)) quit();
+    } else if (state === 'finished' && race.endShown) {
+      if (hit(0) || hit(9)) startFull(); else if (hit(1)) quit();
+    } else if (hit(9)) pause();
+  }
+  padHeld = held;
+}
+function rumble(strength) {
+  const gp = gamepad(), motor = gp && gp.vibrationActuator;
+  if (motor && motor.playEffect) motor.playEffect('dual-rumble', { duration:180, strongMagnitude:clamp(strength, 0, 1), weakMagnitude:clamp(strength * .6, 0, 1) }).catch(() => {});
+}
 function store(key, val) {
   try { if (val === undefined) return JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
   return null;
@@ -180,10 +223,10 @@ function newRace() {
   const d = DIFF[diff];
   const rivals = RIVALS.map(([name, color, num], i) => ({
     name, paint:paint(color, num), dist:gridDist(i), x:gridX(i), lane:[-.55,.5,.05,-.3,.3,-.6,.6][i],
-    skill:lerp(d.hi, d.lo, i / 6), speed:0, steer:0, yaw:0, finished:0, pct:0
+    skill:lerp(d.hi, d.lo, i / 6), speed:0, steer:0, yaw:0, finished:0, pct:0, ax:0, ay:0, sus:newSusp()
   }));
   return { t:0, rivals, lapStart:0, lap:1, laps:[], pos:8, cd:0, hold:.45 + Math.random() * .7, lit:0, done:0, shake:0, hitCool:0, endShown:false,
-    p:{ dist:gridDist(7), x:gridX(7), speed:0, steer:0, boost:.5, slip:false, boosting:false, braking:false, throttle:0, spin:0, yaw:0, drift:0, driftT:0, ice:false, course:0, yawRate:0, slipA:0, spun:0, wrong:0, vy:0, thr:0, brk:0, ax:0, ay:0, delta:0, kick:0, stuck:0 } };
+    p:{ dist:gridDist(7), x:gridX(7), speed:0, steer:0, boost:.5, slip:false, boosting:false, braking:false, throttle:0, spin:0, yaw:0, drift:0, driftT:0, ice:false, course:0, yawRate:0, slipA:0, spun:0, wrong:0, vy:0, thr:0, brk:0, ax:0, ay:0, delta:0, kick:0, stuck:0, mix:0, settle:0, recover:0, wheelSpeed:0, sus:newSusp() } };
 }
 
 /* ---------- audio ---------- */
@@ -303,8 +346,9 @@ function position() {
 }
 function crash(vol, shake) {
   const R = race;
+  R.p.recover = .7;
   if (R.hitCool > 0) return;
-  R.hitCool = .35; R.shake = shake; thud(vol);
+  R.hitCool = .35; R.shake = shake; thud(vol); rumble(shake * 1.6);
   events.push({ type:'crash', shake }); if (events.length > 12) events.shift();
 }
 function endDrift(reward) {
@@ -337,10 +381,44 @@ const dragFor = C => (POWER * C.acc / (VTOP * C.top) - ROLL_DRAG) / Math.pow(VTO
 const engineAt = (C, v) => Math.min(LAUNCH * C.acc, POWER * C.acc / Math.max(v, 1));
 const approach = (v, to, step) => v + clamp(to - v, -step, step);
 
+/* ---------- suspension: a sprung body on four spring-damper corners, shared by every car ----------
+   h = heave (up), pitch (+ nose down), roll (+ right side down). Wheel order: front left, front right, rear left, rear right. */
+const WHEEL_X = [-.9, .9, -.9, .9], WHEEL_Z = [WB_F, WB_F, -WB_R, -WB_R];
+const SPRING = 49, BUMP = 3.8, REBOUND = 5.6, ANTIROLL = 170, TRAVEL = .08;
+// height of the ground above the road surface, metres: flat asphalt, ridged kerbs, uneven grass
+function groundAt(s, x) {
+  const a = Math.abs(x) / HALF;
+  if (a < 1) return 0;
+  if (a < 1.14) return .028 * Math.abs(Math.sin(s * 2.4));
+  return Math.max(0, .022 + .022 * Math.sin(s * .9 + x * 2.1) * Math.sin(s * .37 - x * 1.3) + .012 * Math.sin(s * 1.9 + x * 3.1));
+}
+const newSusp = () => ({ h:0, vh:0, pitch:0, vp:0, roll:0, vr:0, w:[0, 0, 0, 0], c:[0, 0, 0, 0], rough:0 });
+function suspend(q, dt, ax, ay, dist, x, yaw) {
+  const s = dist * M, cos = Math.cos(yaw), sin = Math.sin(yaw);
+  let F = 0, Mp = -ax * CG_H, Mr = -ay * CG_H, rough = 0;
+  for (let i = 0; i < 4; i++) {
+    const at = s + WHEEL_Z[i] * cos - WHEEL_X[i] * sin, side = x * HALF + WHEEL_X[i] * cos + WHEEL_Z[i] * sin;
+    q.w[i] += (groundAt(at, side) - q.w[i]) * (1 - Math.exp(-dt * 45));          // the tyre takes the sharp edge off
+    const comp = q.w[i] - (q.h - q.pitch * WHEEL_Z[i] - q.roll * WHEEL_X[i]);
+    const rate = clamp((comp - q.c[i]) / dt, -1.5, 1.5); q.c[i] = comp;
+    let f = SPRING * comp + (rate > 0 ? BUMP : REBOUND) * rate;
+    if (Math.abs(comp) > TRAVEL) f += (comp - Math.sign(comp) * TRAVEL) * SPRING * 5;   // bump stops
+    F += f; Mp -= f * WHEEL_Z[i]; Mr -= f * WHEEL_X[i]; rough += Math.abs(rate);
+  }
+  Mr -= ANTIROLL * q.roll + 6 * q.vr;
+  q.vh += F * dt; q.h += q.vh * dt;
+  q.vp += Mp / 1.7 * dt; q.pitch += q.vp * dt;
+  q.vr += Mr / .75 * dt; q.roll += q.vr * dt;
+  q.rough += (rough / 4 - q.rough) * (1 - Math.exp(-dt * 10));
+}
+
 function updatePlayer(dt, auto) {
   const R = race, p = R.p, seg = segAt(p.dist), C = CARS[carIdx];
   let steerIn = (keys.right || pad.right ? 1 : 0) - (keys.left || pad.left ? 1 : 0);
-  let gas = keys.gas || touchMode, brake = keys.brake || pad.brake, boost = keys.boost || pad.boost, slide = keys.drift || pad.drift;
+  // keys and touch are all or nothing; a controller stick and triggers give every step in between
+  if (!steerIn) steerIn = stick.steer;
+  let gasAmt = keys.gas || touchMode ? 1 : stick.gas, brkAmt = keys.brake || pad.brake ? 1 : stick.brake;
+  let gas = gasAmt > 0, brake = brkAmt > .08, boost = keys.boost || pad.boost || stick.boost, slide = keys.drift || pad.drift || stick.drift;
   if (auto) { steerIn = 0; slide = false; boost = false; brake = false; gas = false; }
 
   p.ice = track.theme === 'snow' && GFX.wetAt(p.dist, p.x) > .45;
@@ -352,31 +430,33 @@ function updatePlayer(dt, auto) {
   const bend = seg.curve * K0 / (SEG * M);                 // road curvature, radians per metre
 
   // steering wheel: winds on slower the faster you go, centres quickly, counter-steers quickest
-  const wind = !steerIn ? 9 : p.steer * steerIn < 0 ? 12 : 7.5 - 3.5 * clamp(pace / 55, 0, 1);
+  const wind = !steerIn ? 9 : p.steer * steerIn < 0 ? 12 : 7.5 - 4 * clamp(pace / 60, 0, 1);
   p.steer = approach(p.steer, steerIn, wind * dt);
   // full lock at speed is just past the angle where the front tyres work best
-  const lock = Math.min(.6, WB * G / Math.max(pace * pace, 1) + PEAK * 1.05);
+  let lock = Math.min(.6, WB * G / Math.max(pace * pace, 1) + PEAK * (1.06 - .1 * clamp(pace / 80, 0, 1)));
+  if (!p.drift && p.steer * slipA < 0) lock = Math.max(lock, Math.min(.6, Math.abs(slipA) + PEAK * .6));   // counter-steer can follow a slide
   const delta = p.steer * lock;
 
   // pedals come in progressively
   const wantBoost = boost && !brake && p.boost > .01 && vx > VTOP * .2;
-  p.thr = approach(p.thr, (gas || wantBoost) && !brake ? 1 : 0, dt * ((gas || wantBoost) && !brake ? 4 : 9));
-  p.brk = approach(p.brk, brake ? 1 : 0, dt * (brake ? 4.5 : 10));
+  const throttleTo = brake ? 0 : wantBoost ? 1 : gasAmt;
+  p.thr = approach(p.thr, throttleTo, dt * (throttleTo > p.thr ? 4 : 9));
+  p.brk = approach(p.brk, brake ? brkAmt : 0, dt * (brake && brkAmt > p.brk ? 4.5 : 10));
   p.boosting = wantBoost; p.braking = brake && vx > .5; p.throttle = brake ? 0 : (gas || wantBoost) ? 1 : 0;
   p.kick = Math.max(0, p.kick - dt);
 
-  if (!p.drift && !auto && !off && steerIn !== 0 && slide && (vx > 11 || (gas && vx > -1))) {
-    p.drift = steerIn; p.driftT = 0; p.spun = 0;
+  if (!p.drift && !auto && !off && Math.abs(steerIn) > .2 && slide && (vx > 11 || (gas && vx > -1))) {
+    p.drift = Math.sign(steerIn); p.driftT = 0; p.spun = 0; p.mix = 0;
     vx = Math.hypot(vx, vy) * (vx < 0 ? -1 : 1);
-    if (vx > 11) r += steerIn * (.8 + .5 * C.drift);        // the handbrake breaks the rear loose
   }
 
   // forces along the car
   const cd = dragFor(C);
-  let drive = p.thr * engineAt(C, pace);
+  let drive = p.thr * engineAt(C, pace) * (.82 + .18 * clamp(pace / 9, 0, 1));      // eases off the line
   if (p.boosting) drive += 11;
   if (p.kick > 0 && !brake) drive += 8;
-  const drag = cd * vx * pace * (p.boosting || p.kick > 0 ? .72 : 1) + Math.sign(vx) * Math.min(pace * 4, ROLL_DRAG + (off && pace > 24 ? 14 : 0));
+  const engineBrake = 3.4 * C.acc * (1 - p.thr) * clamp(pace / 14, 0, 1);
+  const drag = Math.sign(vx) * engineBrake + cd * vx * pace * (p.boosting || p.kick > 0 ? .72 : 1) + Math.sign(vx) * Math.min(pace * 4, ROLL_DRAG + (off && pace > 24 ? 14 : 0));
   const ax0 = vx;
   let sdot, xdot;
 
@@ -394,10 +474,13 @@ function updatePlayer(dt, auto) {
       aLat = Math.abs(slipA) < 1.9 ? Math.sin(slipA) * G * .7 : 0;
       r += (p.steer * 4.2 - r) * (1 - Math.exp(-dt * 5.5));
     } else {
-      aLat = p.drift * G * clamp(.48 + .34 * into + .22 * Math.sin(beta), .08, .95);
-      const angle = held ? clamp(.36 + .32 * into + .16 * (p.thr - .6), 0, .9) * (.72 + .28 * C.drift) : 0;
-      const want = aLat / Math.max(V, 12) + (p.drift * angle - slipA) * 3.8;
+      p.mix = Math.min(1, p.mix + dt * 3.5);                // weight takes a moment to swing over
+      const slideLat = p.drift * G * clamp(.48 + .34 * into + .22 * Math.sin(beta), .08, .95);
+      aLat = lerp(clamp(p.ay, -G, G), slideLat, p.mix);
+      const angle = held ? clamp(.36 + .32 * into + .16 * (p.thr - .6), 0, .9) * (.72 + .28 * C.drift) * clamp(1.16 - V / 260, .84, 1.08) : 0;
+      const want = aLat / Math.max(V, 12) + (p.drift * angle - slipA) * 3.8 * (.35 + .65 * p.mix);
       r += (want - r) * (1 - Math.exp(-dt * 9 / C.inertia));
+      if (p.mix < .7 && slide && V > 11) r += p.drift * (.8 + .5 * C.drift) * 3.2 * dt;   // the handbrake breaks the rear loose
       if (slide && into < -.85 && Math.abs(slipA) < .15) { p.drift = -p.drift; r += p.drift * 1.1; }   // flick it the other way
     }
     // sliding tyres scrub speed off; the engine only helps as far as the car points where it is going
@@ -417,11 +500,11 @@ function updatePlayer(dt, auto) {
     }
     vx = V; vy = -V * Math.sin(slipA);
     if (!free) { p.driftT += dt; p.boost = Math.min(1, p.boost + dt * .09 * C.drift * Math.min(1, Math.abs(slipA) * 2)); }
-    const caught = !slide && into < .3 && Math.abs(slipA) < .13;
+    const caught = !slide && into < .3 && Math.abs(slipA) < .11;
     if ((Math.abs(V) < 4 && !donut) || caught) {
       vx = V * Math.cos(slipA);
       if (Math.abs(V) < 4) { vy = 0; slipA = 0; p.course = p.yaw; }
-      endDrift(caught);
+      endDrift(caught); p.settle = .35;                      // tyres take up load again gradually
     }
     if (off && p.drift) p.driftT = 0;
   } else {
@@ -436,8 +519,13 @@ function updatePlayer(dt, auto) {
     const u = Math.max(pace, 4);
     const af = Math.atan2(vy + WB_F * r, u) - delta * (vx < 0 ? -1 : 1);
     const ar = Math.atan2(vy - WB_R * r, u);
-    const capF = G * loadF * useF;
-    let capR = G * loadR * C.rear * useB * useD;
+    // cornering moves load onto the outside tyres, which give back less than the inside ones lose
+    const across = Math.min(.45, Math.abs(p.ay) * CG_H / (1.8 * 35));
+    const uneven = 1 - Math.min(.14, p.sus.rough * .3);      // a tyre bouncing over bumps grips less
+    p.settle = Math.max(0, p.settle - dt);
+    const take = (1 - p.settle * 1.2) * uneven;
+    const capF = G * loadF * useF * (1 - .2 * across * across) * take;
+    let capR = G * loadR * C.rear * useB * useD * (1 - .12 * across * across) * take;
     capR = Math.max(capR, capF * 1.04) * hand;              // the rear stays planted under braking unless the handbrake is on
     const Ff = -capF * tyre(af), Fr = -capR * tyre(ar);
     let rdot = (WB_F * Ff * Math.cos(delta) - WB_R * Fr) / C.inertia;
@@ -445,6 +533,7 @@ function updatePlayer(dt, auto) {
     const rMax = G / u * 1.2 + (slide ? 1 : 0);
     if (Math.abs(r) > rMax) rdot -= (r - Math.sign(r) * rMax) * 8;
     r += rdot * dt;
+    if (p.recover > 0 && !steerIn) r *= Math.exp(-dt * 3);   // settle down after a knock
     vy += (Ff * Math.cos(delta) + Fr - vx * r) * dt;
     // at walking pace (and in reverse) the car simply follows its wheels
     const roll = vx < 0 ? 1 : 1 - clamp((pace - 3) / 8, 0, 1);
@@ -472,7 +561,10 @@ function updatePlayer(dt, auto) {
   p.ax = lerp(p.ax, clamp((vx - ax0) / dt, -45, 30), 1 - Math.exp(-dt * 9));
   p.ay = clamp(vx * r, -55, 55);
   p.speed = vx / M; p.vy = vy; p.yawRate = r;
-  p.delta = p.drift ? clamp(-slipA * .85 + p.steer * .12, -.6, .6) : delta;
+  // front wheels blend between where the driver points them and the counter-steer a slide needs
+  p.delta = p.drift ? lerp(delta, clamp(-slipA * .85 + p.steer * .12, -.6, .6), p.mix) : approach(p.delta, delta, dt * 5);
+  p.recover = Math.max(0, p.recover - dt);
+  p.wheelSpeed = slide && brake ? 0 : vx * (p.drift ? Math.max(.3, Math.cos(slipA)) : 1);
 
   p.x += xdot / HALF * dt;
   p.dist += sdot / M * dt;
@@ -504,6 +596,7 @@ function updatePlayer(dt, auto) {
 
   collideRivals(p);
   collideScenery(p);
+  suspend(p.sus, dt, p.ax, p.ay, p.dist, p.x, p.yaw);
 
   // wedged off the road: after a moment, set the car back on the track
   p.stuck = !auto && (gas || brake) && Math.abs(p.x) > 1.02 && Math.abs(p.speed) * M < 5 ? p.stuck + dt : 0;
@@ -575,14 +668,17 @@ function collideScenery(p) {
       const overS = 2.7 - Math.abs(ds), overX = w * K.hit * HALF / 2 + 1.0 - Math.abs(dx);
       if (overS <= 0 || overX <= 0) continue;
       let [along, across] = velocityOf(p), hit;
-      if (overX < overS * 1.5) {                            // glancing: slide off the side
+      if (overX < Math.max(1, overS * 1.5)) {                // corner clip or side contact: glancing: slide off the side
         const n = Math.sign(dx) || 1; hit = Math.max(0, across * n);
         p.x -= n * overX / HALF;
         if (hit > 0) { across = -n * hit * .2; along *= 1 - Math.min(.3, hit * .02); }
       } else {                                              // head on
         const n = Math.sign(ds) || 1; hit = Math.max(0, along * n);
         p.dist -= n * overS / M;
-        if (hit > 0) { along = -n * hit * .15; across *= .5; }
+        if (hit > 0) {                                      // the more squarely it hits, the more speed it loses
+          const square = clamp((overX - .8) / 1.8, .4, 1);
+          along = square < 1 ? along * (1 - square) : -n * hit * .15; across = across * .5 - (Math.sign(dx) || 1) * hit * .12 * (1 - square);
+        }
       }
       if (hit > 0) { setVelocity(p, along, across); p.yawRate *= .4; }
       p.x -= Math.sign(mid) * .004;                         // ease back toward the road so the car never sticks
@@ -626,8 +722,10 @@ function updateRivals(dt) {
     r.kx = (r.kx || 0) * Math.exp(-dt * 4); r.x = clamp(r.x + r.kx / HALF * dt, -.95, .95);
     r.steer += (clamp(move / dt * .8 + segAt(r.dist).curve * .12, -1, 1) - r.steer) * Math.min(1, dt * 6);
     r.ay = clamp(Math.pow(r.speed * M, 2) * segAt(r.dist).curve * K0 / (SEG * M), -55, 55);
-    r.yaw += (r.steer * .09 - r.yaw) * Math.min(1, dt * 5);
+    r.yaw += (r.steer * .09 + (r.kx || 0) * .025 - r.yaw) * Math.min(1, dt * 5);
     r.dist += r.speed * dt;
+    r.ax += (clamp((r.speed - (r.was === undefined ? r.speed : r.was)) * M / dt, -40, 20) - r.ax) * Math.min(1, dt * 9); r.was = r.speed;
+    suspend(r.sus, dt, r.ax, r.ay, r.dist, r.x, r.yaw);
     if (!r.finished && r.dist >= LAPS * TRACK) r.finished = R.t;
   }
   // rivals never drive through one another
@@ -686,7 +784,7 @@ function step(dt) {
     R.cd += dt;
     const lit = Math.min(5, Math.floor(R.cd / .55));
     if (lit > R.lit) { R.lit = lit; tone(440, .16, 'square', .1); }
-    p.throttle = keys.gas ? 1 : 0;
+    p.throttle = keys.gas || stick.gas > .1 ? 1 : 0;
     if (R.cd > .55 * 6 + R.hold) { state = 'racing'; toast('Go!', 1); tone(880, .5, 'square', .16); show(); }
     return;
   }
@@ -905,6 +1003,7 @@ function draw(dt) {
 }
 function frame(now) {
   const dt = clamp((now - last) / 1000 || 0, 0, .1); last = now;
+  pollPad();
   if (!manual) {
     if (dt > 0) update(dt);
     draw(dt); hud(); GFX.adapt(dt);
@@ -934,7 +1033,7 @@ async function boot(saved) {
     new ResizeObserver(size).observe(stage);
   } catch (e) { console.error(e); return fail('This device or browser could not start WebGL 2 graphics.'); }
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; $('loading').hidden = false; fail('The graphics driver stopped. Reload the page, or pick Low quality.'); });
-  if (saved && saved.race) { race = Object.assign(newRace(), saved.race); state = 'paused'; before = saved.before || 'racing'; }
+  if (saved && saved.race && saved.race.p.sus) { race = Object.assign(newRace(), saved.race); state = 'paused'; before = saved.before || 'racing'; }
   ready = true; $('loading').hidden = true; show();
   requestAnimationFrame(frame);
 }
@@ -942,7 +1041,7 @@ if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.cla
   diff, track:trackId, before:state === 'paused' ? before : state,
   race:race && (state === 'racing' || state === 'countdown' || state === 'paused') ? race : null
 }));
-window.__sundown = { get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, bend:d => segAt(d).curve * K0 / (SEG * M), pickTrack, pickCar };
+window.__sundown = { pollPad, get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, bend:d => segAt(d).curve * K0 / (SEG * M), pickTrack, pickCar };
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot);
 else boot((window.claude && window.claude.hot && window.claude.hot.data) || {});
 })();
