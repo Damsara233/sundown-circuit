@@ -11,13 +11,13 @@ const TRACKS = [
     pts:[[0,0],[150,0],[300,0],[500,40],[560,180],[480,300],[520,450],[420,560],[180,580],[60,470],[-120,440],[-260,540],[-420,480],[-440,280],[-320,180],[-340,60],[-200,0],[-100,0]],
     zones:[[0,'city'],[.2,'coast'],[.45,'city'],[.66,'tunnel'],[.73,'city']] }
 ];
-/* stats: top speed, acceleration, grip, drift angle */
+/* stats: top speed, acceleration, grip, drift angle; then braking (m/s^2), rear grip vs front, how slowly it rotates */
 const CARS = [
-  { id:'falcon', name:'Falcon GT', blurb:'Balanced all-rounder', top:1,    acc:1,    grip:1,    drift:1 },
-  { id:'arrow',  name:'Arrow V12', blurb:'Fastest, less grip',   top:1.06, acc:.94,  grip:.9,   drift:.92 },
-  { id:'brute',  name:'Brute 8',   blurb:'Big power, big slides',top:1.02, acc:1.1,  grip:.86,  drift:1.25 },
-  { id:'wasp',   name:'Wasp R',    blurb:'Quick off the line',   top:.965, acc:1.16, grip:1.06, drift:1.18 },
-  { id:'dart',   name:'Dart F',    blurb:'Glued to the road',    top:1.025,acc:1.04, grip:1.24, drift:.7 }
+  { id:'falcon', name:'Falcon GT', blurb:'Balanced all-rounder', top:1,    acc:1,    grip:1,    drift:1, brake:34, rear:1.07, inertia:1.7 },
+  { id:'arrow',  name:'Arrow V12', blurb:'Fastest, less grip',   top:1.06, acc:.94,  grip:.9,   drift:.92, brake:32, rear:1.09, inertia:2.0 },
+  { id:'brute',  name:'Brute 8',   blurb:'Big power, big slides',top:1.02, acc:1.1,  grip:.86,  drift:1.25, brake:29, rear:1.03, inertia:2.2 },
+  { id:'wasp',   name:'Wasp R',    blurb:'Quick off the line',   top:.965, acc:1.16, grip:1.06, drift:1.18, brake:36, rear:1.05, inertia:1.4 },
+  { id:'dart',   name:'Dart F',    blurb:'Glued to the road',    top:1.025,acc:1.04, grip:1.24, drift:.7, brake:42, rear:1.08, inertia:1.25 }
 ];
 const PAINTS = ['#ffcc2f','#e8463a','#2f74e6','#2ea860','#e9edf4','#8e5cf2','#14161d','#ff5fa2'];
 
