@@ -630,6 +630,7 @@ addEventListener('keydown', e => {
   if (e.repeat) { if (e.code === 'Space' || e.code === 'Enter') e.preventDefault(); return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (driving) pause(); else if (state === 'paused') resume(); e.preventDefault(); }
   else if (e.code === 'KeyM') setMuted(!muted);
+  else if (e.code === 'KeyF' && !$('bFull').hidden) $('bFull').click();
   else if (e.code === 'KeyR' && (state === 'paused' || (state === 'finished' && race.endShown))) start();
   else if (e.code === 'Enter' && state === 'menu' && ready && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); start(); }
 });
