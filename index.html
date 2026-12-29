@@ -2127,8 +2127,8 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const mod = (v, m) => ((v % m) + m) % m;
 const DIFF = [
-  { name:'Rookie', lo:.63, hi:.77, ahead:.9, behind:1.02 },
-  { name:'Pro',    lo:.86, hi:.98,  ahead:.965, behind:1.04 },
+  { name:'Rookie', lo:.58, hi:.72, ahead:.9, behind:1.02 },
+  { name:'Pro',    lo:.80, hi:.93,  ahead:.965, behind:1.04 },
   { name:'Ace',    lo:.94, hi:1.055, ahead:.98, behind:1.05 }
 ];
 const RIVALS = [['Nova','#e8463a',1],['Rook','#2f74e6',4],['Jinx','#8e5cf2',9],['Blitz','#f07a2b',12],['Comet','#e9edf4',23],['Zephyr','#14a9b6',31],['Moss','#2ea860',44]];
@@ -2439,7 +2439,7 @@ function updatePlayer(dt, auto) {
   let gas = keys.gas || touchMode, brake = keys.brake || pad.brake, boost = keys.boost || pad.boost, slide = keys.drift || pad.drift;
   if (auto) { steerIn = 0; gas = sp < .42; brake = sp > .55; boost = false; slide = false; }
   // the wheel winds on progressively, snaps back quickly, and counter-steers quicker still
-  const wind = !steerIn ? 7 : p.steer * steerIn < 0 ? 10 : 4.5;
+  const wind = !steerIn ? 9 : p.steer * steerIn < 0 ? 12 : 6;
   p.steer += clamp(steerIn - p.steer, -dt * wind, dt * wind);
   p.ice = track.theme === 'snow' && GFX.wetAt(p.dist, p.x) > .45;
   const grip = C.grip * (p.ice ? .65 : 1), off = Math.abs(p.x) > 1.08;
@@ -2448,7 +2448,7 @@ function updatePlayer(dt, auto) {
   const turning = bend * V * Math.cos(p.course);           // how fast the road itself is turning under the car
   let slipA = wrapA(p.yaw - p.course);
 
-  if (!p.drift && !auto && V > 3 && !off && steerIn !== 0 && (slide || (brake && !p.braking && sp > .34))) { p.drift = steerIn; p.driftT = 0; p.spun = 0; }
+  if (!p.drift && !auto && V > 3 && !off && steerIn !== 0 && slide) { p.drift = steerIn; p.driftT = 0; p.spun = 0; p.yawRate += steerIn * (.9 + .4 * C.drift); }
   if (!p.drift && !auto && slide && gas && V <= 3 && steerIn !== 0) { p.drift = steerIn; p.driftT = 0; p.spun = 0; }
 
   if (auto) {                                              // after the flag the car drives itself home
@@ -2458,20 +2458,20 @@ function updatePlayer(dt, auto) {
     const handbrake = slide && brake;                      // rear wheels locked: free to spin
     const donut = V < 17 && slide && gas;
     const free = handbrake || donut;
+    // the tyres can only push so hard, and a sliding car's line bends by that push
+    const tyre = Math.abs(slipA) < 1.9 ? Math.sin(slipA) * 80 * grip / Math.max(V, 24) : 0;
     if (free) {
       p.yawRate += (p.steer * 4.3 - p.yawRate) * (1 - Math.exp(-dt * 6));
-      p.yaw += p.yawRate * dt - turning * .45 * dt;
-      const pull = Math.abs(slipA) < 1.9 ? Math.sin(slipA) * 17 * grip / Math.max(V, 9) : 0;
-      p.course += (pull - turning * .45) * dt;
     } else {
-      // steer into the slide for more angle, against it to tidy up; the line follows where you point the wheel
-      const into2 = p.steer * p.drift;
-      const want = p.drift * (.58 + .24 * into2) * (.75 + .25 * C.drift);
-      const next = slipA + wrapA(want - slipA) * (1 - Math.exp(-dt * 4.5));
-      p.course += (p.steer * .15 - wrapA(p.course)) * (1 - Math.exp(-dt * 3 * grip)) - turning * .07 * dt / grip;
-      p.yawRate = 0;
-      p.yaw = p.course + next;
+      // into the slide or more throttle swings the tail wider; counter-steer or lift off to catch it
+      const into2 = p.steer * p.drift, held = slide || into2 > .25;
+      const angle = held ? clamp(.34 + .36 * into2 + (p.throttle ? .14 : -.1), 0, .95) * (.75 + .25 * C.drift) : 0;
+      const want = tyre + (p.drift * angle - slipA) * 4;
+      p.yawRate += (want - p.yawRate) * (1 - Math.exp(-dt * 5));   // weight: the nose takes a moment to answer
+      if (slide && into2 < -.85 && Math.abs(slipA) < .15) { p.drift = -p.drift; p.yawRate += p.drift * 1.1; }   // flick it the other way
     }
+    p.yaw += (p.yawRate - turning) * dt;
+    p.course += (tyre - turning) * dt;
     const before = slipA; slipA = wrapA(p.yaw - p.course);
     p.spun += wrapA(slipA - before);
     if (Math.abs(p.spun) >= Math.PI * 1.9) {
@@ -2480,22 +2480,20 @@ function updatePlayer(dt, auto) {
     }
     if (!free) { p.driftT += dt; p.boost = Math.min(1, p.boost + dt * .09 * C.drift * Math.min(1, Math.abs(slipA) * 2)); }
     if (V < 2 && !donut) { p.course = p.yaw; endDrift(false); }
-    else if (!slide && p.steer * p.drift < .3) endDrift(Math.abs(slipA) < 1.2);   // let go and the car hooks up again
+    else if (!slide && p.steer * p.drift < .3 && Math.abs(slipA) < .14) endDrift(true);   // caught it: the tyres hook up again
     if (off && p.drift) p.driftT = 0;
   } else {
     const pace = Math.abs(V), dir = V < 0 ? -1 : 1;           // steering acts the other way in reverse
     const ease = (a, b) => { const t = clamp((pace - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-    const off0 = Math.abs(wrapA(p.yaw)) < Math.PI / 2 ? wrapA(p.yaw) : wrapA(p.yaw - Math.PI);
-    const guided = ease(14, 34) * clamp((1.2 - Math.abs(off0)) / .4, 0, 1);
-    const reach = (.5 - .29 * ease(25, 80)) * (.7 + .3 * grip);   // how far off the road's line full lock points you
-    const loose = dir * p.steer * Math.min(pace / 5.2, 1.7);
-    const held = (dir * p.steer * reach - off0) * 4.4 * grip;
-    const want = loose + (held - loose) * guided;
-    p.yawRate += (want - p.yawRate) * (1 - Math.exp(-dt * 12 * grip));
-    const assist = turning * (1 - .2 / grip);              // bends still push you wide a little
-    p.yaw += (p.yawRate + assist - turning) * dt;
-    p.course += (assist - turning) * dt;
+    // full lock is limited by what the tyres can hold, so fast corners need the brakes
+    const lock = Math.min(pace / 5.2, 78 * grip / Math.max(pace, 1));
+    p.yawRate += (dir * p.steer * lock - p.yawRate) * (1 - Math.exp(-dt * 11 * grip));
+    p.yaw += (p.yawRate - turning) * dt;
+    p.course -= turning * dt;
     p.course += wrapA(p.yaw - p.course) * (1 - Math.exp(-dt * 7 * grip * grip));
+    // on straights only, the car settles if you let go; bends are all yours
+    const off0 = Math.abs(wrapA(p.yaw)) < Math.PI / 2 ? wrapA(p.yaw) : wrapA(p.yaw - Math.PI);
+    if (!steerIn && Math.abs(off0) < .4 && Math.abs(bend) < .006) { const fix = off0 * Math.min(1, dt * 3) * Math.min(1, pace / 20); p.yaw -= fix; p.course -= fix; }
     slipA = wrapA(p.yaw - p.course);
   }
   p.yaw = wrapA(p.yaw); p.course = wrapA(p.course); p.slipA = slipA;
@@ -2522,6 +2520,7 @@ function updatePlayer(dt, auto) {
   if (Math.abs(p.x) > limit) {
     p.x = Math.sign(p.x) * limit;
     p.course = Math.cos(p.course) >= 0 ? 0 : Math.PI;
+    p.yaw -= wrapA(p.yaw - p.course) * Math.min(1, dt * 5);   // the barrier swings the nose back
     if (seg.zone === 'tunnel') { p.speed -= MAXS * .5 * dt; if (p.speed > MAXS * .45) crash(.25, .15); }
   }
   p.wrong = !auto && Math.cos(p.course) < -.3 && p.speed > MAXS * .08 ? p.wrong + dt : 0;
@@ -2574,6 +2573,9 @@ function updateRivals(dt) {
       }
     }
     target = clamp(target, -.82, .82);
+    let tight = 0;
+    for (let k = 4; k <= 44; k += 8) tight = Math.max(tight, Math.abs(segAt(r.dist + SEG * k).curve));
+    if (tight) top = Math.min(top, Math.sqrt(60 * r.skill * r.skill * SEG * M / (tight * K0)) / M);
     if (r.speed < top) r.speed = Math.min(top, r.speed + MAXS * (.2 + r.skill * .06) * (1.3 - r.speed / MAXS) * dt);
     else r.speed = Math.max(top, r.speed - MAXS * .7 * dt);
     const move = clamp(target - r.x, -dt * .85, dt * .85);
@@ -2759,9 +2761,16 @@ for (const [id, k] of [['tLeft','left'],['tRight','right'],['tBrake','brake'],['
 stage.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setTouch(true); }, true);
 
-$('bStart').onclick = start;
-$('bAgain').onclick = start;
-$('bRestart').onclick = start;
+// Racing fills the whole screen. Browsers only allow this from a click or key press.
+function startFull() {
+  if (document.fullscreenEnabled && !document.fullscreenElement) {
+    const done = stage.requestFullscreen(); if (done) done.catch(() => {});
+  }
+  start();
+}
+$('bStart').onclick = startFull;
+$('bAgain').onclick = startFull;
+$('bRestart').onclick = startFull;
 $('bResume').onclick = resume;
 $('bQuit').onclick = quit;
 $('bMenu').onclick = quit;
@@ -2885,7 +2894,7 @@ if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.cla
   diff, track:trackId, before:state === 'paused' ? before : state,
   race:race && (state === 'racing' || state === 'countdown' || state === 'paused') ? race : null
 }));
-window.__sundown = { get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, pickTrack, pickCar };
+window.__sundown = { get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, bend:d => segAt(d).curve * K0 / (SEG * M), pickTrack, pickCar };
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot);
 else boot((window.claude && window.claude.hot && window.claude.hot.data) || {});
 })();
