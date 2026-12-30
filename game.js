@@ -168,8 +168,70 @@ const RIVAL_CARS = [1, 2, 3, 4, 0, 2, 1];
 let state = 'menu', before = 'racing', diff = 1, race = null, preview = null, muted = false, clock = 0, ready = false, fxOpen = false, manual = false;
 const events = [];
 const keys = { left:false, right:false, gas:false, brake:false, boost:false, drift:false };
-const pad = { left:false, right:false, brake:false, boost:false, drift:false };
+const pad = { gas:false, brake:false, boost:false, drift:false };
+// the on-screen steering wheel: drag it round like a real one, let go and it swings back
+const wheel = { steer:0, angle:0, finger:null, at:0 }, WHEEL_LOCK = 100;   // degrees of turn each way
 let touchMode = false;
+
+/* ---------- tilt steering (phone gyroscope): turn the phone like a steering wheel ---------- */
+const tilt = { on:false, steer:0, angle:0, raw:0, seen:false };
+const TILT_FULL = { low:40, normal:28, high:18 };           // degrees of turn for full lock
+let tiltSense = 'normal';
+const canTilt = () => !!window.DeviceOrientationEvent && (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
+function onTilt(e) {
+  if (e.beta === null || e.gamma === null) return;
+  const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+  // which way is down, in the phone's own axes, then how far that leans along the screen's width
+  const downX = Math.cos(b) * Math.sin(g), downY = -Math.sin(b);
+  const turned = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  const a = ((turned % 360) + 360) % 360;
+  const across = a === 90 ? -downY : a === 270 ? downY : a === 180 ? -downX : downX;
+  tilt.raw = Math.asin(clamp(across, -1, 1)) * 180 / Math.PI;
+  tilt.seen = true;
+}
+function readTilt(dt) {
+  if (!tilt.on || !tilt.seen) { tilt.steer = tilt.angle = 0; return; }
+  tilt.angle += (tilt.raw - tilt.angle) * (1 - Math.exp(-dt * 18));          // smooths out hand shake
+  const mag = clamp((Math.abs(tilt.angle) - 2.5) / (TILT_FULL[tiltSense] - 2.5), 0, 1);
+  tilt.steer = Math.sign(tilt.angle) * Math.pow(mag, 1.25);
+}
+function showTilt() {
+  $('tiltSet').hidden = !canTilt();
+  $('tilt_' + (tilt.on ? tiltSense : 'off')).checked = true;
+  stage.classList.toggle('is-tilt', tilt.on);
+  $('tiltHint').textContent = tilt.on ? 'Turn the phone like a steering wheel. Keep screen rotation locked.' : '';
+}
+// iPhones only hand over motion data after asking, and only from a tap
+async function setTilt(value, save) {
+  let on = value !== 'off' && canTilt();
+  if (on) {
+    tiltSense = value;
+    const ask = window.DeviceOrientationEvent.requestPermission;
+    if (ask) { try { on = (await ask.call(window.DeviceOrientationEvent)) === 'granted'; } catch (e) { on = false; } }
+  }
+  tilt.on = on; tilt.steer = tilt.angle = 0;
+  removeEventListener('deviceorientation', onTilt);
+  if (on) addEventListener('deviceorientation', onTilt);
+  if (save) store('sundown.tilt', on ? tiltSense : 'off');
+  showTilt();
+  if (value !== 'off' && !on) $('tiltHint').textContent = 'Motion access was not allowed, so tilt is off.';
+}
+
+/* ---------- weather ---------- */
+const WEATHERS = ['clear', 'rain', 'storm'];
+let weather = 'clear';
+const rainy = () => track.theme !== 'snow' && weather !== 'clear';
+// how much of its dry grip the road still gives
+const roadGrip = zone => !rainy() || zone === 'tunnel' ? 1 : weather === 'storm' ? .83 : .88;
+function showWeather() {
+  const snow = track.theme === 'snow';
+  for (const w of WEATHERS) { const el = $('wx_' + w); el.checked = w === weather; el.disabled = snow; }
+  $('weatherHint').textContent = snow ? 'Frost Peak always has snow.' : weather === 'clear' ? '' : 'Wet road: brake a little earlier.';
+}
+function pickWeather(w) {
+  if (!WEATHERS.includes(w)) return;
+  weather = w; store('sundown.weather', w); GFX.setWeather(w); showWeather();
+}
 
 /* ---------- game controller (Gamepad API, standard layout: Xbox, PlayStation and most others) ---------- */
 const stick = { steer:0, gas:0, brake:0, boost:false, drift:false };
@@ -201,6 +263,7 @@ function pollPad() {
       if (hit(0) || hit(9)) startFull();
       else if (hit(14)) pickCar(carIdx - 1);
       else if (hit(15)) pickCar(carIdx + 1);
+      else if ((hit(12) || hit(13)) && track.theme !== 'snow') pickWeather(WEATHERS[mod(WEATHERS.indexOf(weather) + (hit(13) ? 1 : -1), 3)]);
     } else if (state === 'paused') {
       if (hit(0) || hit(9)) resume(); else if (hit(1)) quit();
     } else if (state === 'finished' && race.endShown) {
@@ -248,7 +311,10 @@ function audioInit() {
     const ng = ac.createGain(); ng.gain.value = 0; ns.connect(nf); nf.connect(ng); ng.connect(out); ns.start();
     const sf = ac.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 1700; sf.Q.value = 7;
     const sg = ac.createGain(); sg.gain.value = 0; ns.connect(sf); sf.connect(sg); sg.connect(out);
-    snd = { out, o1, o2, lp, eg, nf, ng, buf, sf, sg };
+    const rh = ac.createBiquadFilter(); rh.type = 'highpass'; rh.frequency.value = 900;
+    const rl = ac.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 7000;
+    const rg = ac.createGain(); rg.gain.value = 0; ns.connect(rh); rh.connect(rl); rl.connect(rg); rg.connect(out);
+    snd = { out, o1, o2, lp, eg, nf, ng, buf, sf, sg, rg };
   } catch (e) { ac = null; snd = null; }
 }
 function engineSound(on, rev, throttle, rough, wind, squeal) {
@@ -276,6 +342,17 @@ function thud(vol) {
   gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(.001, t + .28);
   s.connect(f); f.connect(gn); gn.connect(snd.out); s.start(t); s.stop(t + .3);
 }
+// a sharp crack, then a long low roll
+function thunder(delay, vol) {
+  if (!snd || state === 'paused') return;
+  const t = ac.currentTime + delay;
+  for (const [freq, gain, length, rate] of [[1400, vol * .5, .35, 1], [170, vol, 2.8, .55], [90, vol * .8, 3.6, .35]]) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = snd.buf; s.loop = true; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = freq;
+    g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(gain, t + (length > 1 ? .25 : .02)); g.gain.exponentialRampToValueAtTime(.001, t + length);
+    s.connect(f); f.connect(g); g.connect(snd.out); s.start(t); s.stop(t + length + .1);
+  }
+}
 function setMuted(m) {
   muted = m; store('sundown.muted', m);
   if (snd) snd.out.gain.setTargetAtTime(m ? 0 : .6, ac.currentTime, .02);
@@ -290,7 +367,7 @@ function toast(msg, secs) {
 }
 const fmt = t => { const c = Math.round(t * 100); return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2,'0')}.${String(c % 100).padStart(2,'0')}`; };
 const ordinal = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
-function releaseAll() { for (const k in keys) keys[k] = false; for (const k in pad) pad[k] = false; document.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on')); }
+function releaseAll() { wheel.finger = null; wheel.angle = wheel.steer = 0; drawWheel(); for (const k in keys) keys[k] = false; for (const k in pad) pad[k] = false; document.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on')); }
 function show() {
   const racing = state === 'racing' || state === 'countdown' || state === 'paused' || state === 'finished';
   $('menu').hidden = state !== 'menu' || fxOpen || !ready;
@@ -302,7 +379,7 @@ function show() {
   $('lamps').hidden = !(state === 'countdown' || (state === 'racing' && race.t < .7));
   if (state === 'menu') showRecord();
 }
-const bestKey = () => 'sundown.best.' + trackId + (trackId === 'sundown' ? '' : '2') + '.' + diff;   // new layouts start with fresh records
+const bestKey = () => 'sundown.best.' + trackId + (trackId === 'sundown' ? '' : '2') + (rainy() ? '.wet' : '') + '.' + diff;   // new layouts start with fresh records
 const best = () => store(bestKey()) || (trackId === 'sundown' ? store('sundown.best.' + diff) : null);
 function showRecord() {
   const r = best(), el = $('record');
@@ -414,10 +491,11 @@ function suspend(q, dt, ax, ay, dist, x, yaw) {
 
 function updatePlayer(dt, auto) {
   const R = race, p = R.p, seg = segAt(p.dist), C = CARS[carIdx];
-  let steerIn = (keys.right || pad.right ? 1 : 0) - (keys.left || pad.left ? 1 : 0);
+  let steerIn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   // keys and touch are all or nothing; a controller stick and triggers give every step in between
-  if (!steerIn) steerIn = stick.steer;
-  let gasAmt = keys.gas || touchMode ? 1 : stick.gas, brkAmt = keys.brake || pad.brake ? 1 : stick.brake;
+  if (!steerIn) steerIn = stick.steer || wheel.steer || tilt.steer;
+  // one thumb cannot hold the gas pedal and Drift together, so Drift keeps the gas on
+  let gasAmt = keys.gas || pad.gas || pad.drift ? 1 : stick.gas, brkAmt = keys.brake || pad.brake ? 1 : stick.brake;
   let gas = gasAmt > 0, brake = brkAmt > .08, boost = keys.boost || pad.boost || stick.boost, slide = keys.drift || pad.drift || stick.drift;
   if (auto) { steerIn = 0; slide = false; boost = false; brake = false; gas = false; }
 
@@ -425,7 +503,7 @@ function updatePlayer(dt, auto) {
   const off = Math.abs(p.x) > 1.08;
   let vx = p.speed * M, vy = p.vy, r = p.yawRate, slipA = wrapA(p.yaw - p.course);
   const pace = Math.abs(vx);
-  const surface = (p.ice ? .6 : 1) * (off ? .65 : 1);
+  const surface = (p.ice ? .6 : 1) * (off ? .65 : 1) * roadGrip(seg.zone);
   const G = gripAt(pace) * C.grip * surface;
   const bend = seg.curve * K0 / (SEG * M);                 // road curvature, radians per metre
 
@@ -511,7 +589,7 @@ function updatePlayer(dt, auto) {
     // weight moves forward under braking and back under power
     const shift = clamp(p.ax * CG_H / (WB * 60), -.1, .08);
     const loadF = WB_R / WB - shift, loadR = WB_F / WB + shift;
-    const braking = p.brk * C.brake * (p.ice ? .55 : 1) * (off ? .8 : 1);
+    const braking = p.brk * C.brake * (p.ice ? .55 : 1) * (off ? .8 : 1) * (.5 + .5 * roadGrip(seg.zone));
     const useF = Math.sqrt(1 - Math.pow(clamp(braking * .5 / G, 0, .8), 2));
     const useB = Math.sqrt(1 - Math.pow(clamp(braking * .25 / G, 0, .5), 2));
     const useD = Math.sqrt(1 - Math.pow(clamp(drive * .45 / G, 0, .7), 2));
@@ -706,12 +784,12 @@ function updateRivals(dt) {
     }
     target = clamp(target, -.82, .82);
     // brake in time for whatever bend is coming
-    const k = Math.min(1.02, r.skill * r.skill * boost);
+    const wetRoad = roadGrip(segAt(r.dist + SEG * 24).zone), k = Math.min(1.02, r.skill * r.skill * boost) * wetRoad;
     for (let n = 0; n <= 96; n += 6) {
       const c = Math.abs(segAt(r.dist + SEG * n).curve) * K0 / (SEG * M);
       const room = 1 - .0035 * k * (c ? 1 / c : 1e9);
       if (room <= 0) continue;
-      const v2 = 30 * k / c / room + 2 * 28 * n * SEG * M;
+      const v2 = 30 * k / c / room + 2 * 28 * (.5 + .5 * wetRoad) * n * SEG * M;
       top = Math.min(top, Math.sqrt(v2) / M);
     }
     const v = r.speed * M;
@@ -784,7 +862,7 @@ function step(dt) {
     R.cd += dt;
     const lit = Math.min(5, Math.floor(R.cd / .55));
     if (lit > R.lit) { R.lit = lit; tone(440, .16, 'square', .1); }
-    p.throttle = keys.gas || stick.gas > .1 ? 1 : 0;
+    p.throttle = keys.gas || pad.gas || stick.gas > .1 ? 1 : 0;
     if (R.cd > .55 * 6 + R.hold) { state = 'racing'; toast('Go!', 1); tone(880, .5, 'square', .16); show(); }
     return;
   }
@@ -899,7 +977,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); if (ac) ac.suspend(); } else if (ac) ac.resume(); });
-for (const [id, k] of [['tLeft','left'],['tRight','right'],['tBrake','brake'],['tDrift','drift'],['tBoost','boost']]) {
+for (const [id, k] of [['tGas','gas'],['tBrake','brake'],['tDrift','drift'],['tBoost','boost']]) {
   const el = $(id);
   const set = on => { pad[k] = on; el.classList.toggle('on', on); };
   el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) {} audioInit(); set(true); });
@@ -911,8 +989,11 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setTouch(t
 // Racing fills the whole screen. Browsers only allow this from a click or key press.
 function startFull() {
   if (document.fullscreenEnabled && !document.fullscreenElement) {
-    const done = stage.requestFullscreen(); if (done) done.catch(() => {});
+    const done = stage.requestFullscreen();
+    // with tilt steering, hold the screen still so it does not flip in the middle of a turn
+    if (done) done.then(() => { if (tilt.on && screen.orientation && screen.orientation.lock) return screen.orientation.lock(screen.orientation.type); }).catch(() => {});
   }
+  if (tilt.on && !tilt.seen) setTilt(tiltSense, false);    // a saved choice still needs the tap to allow it
   start();
 }
 $('bStart').onclick = startFull;
@@ -941,7 +1022,7 @@ function initLook() {
   const auto = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
   GFX.setQuality(['low','medium','high'].includes(saved.quality) ? saved.quality : auto);
   if (saved.grade) GFX.setGrade(saved.grade);
-  if (reduced) GFX.fx.blur = false;
+  if (reduced) GFX.fx.blur = GFX.fx.flash = false;
   for (const k in GFX.fx) {
     if (saved.fx && typeof saved.fx[k] === 'boolean') GFX.fx[k] = saved.fx[k];
     const box = $('fx_' + k); box.checked = GFX.fx[k];
@@ -962,6 +1043,7 @@ function showCar() {
   const stat = (id, v, lo, hi) => { $(id).style.width = (20 + 80 * clamp((v - lo) / (hi - lo), 0, 1)).toFixed(0) + '%'; };
   stat('sTop', C.top, .96, 1.06); stat('sAcc', C.acc, .93, 1.16); stat('sGrip', C.grip, .86, 1.24); stat('sDrift', C.drift, .7, 1.25);
   $('trackBlurb').textContent = track.blurb;
+  showWeather();
 }
 function pickCar(i, color) {
   carIdx = mod(i, CARS.length); paintColor = color || paintColor;
@@ -980,6 +1062,7 @@ async function pickTrack(id) {
   $('tr_' + trackId).focus({ preventScroll:true });
 }
 function initGarage() {
+  initWheel();
   const box = $('swatches');
   PAINTS.forEach((color, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.style.background = color;
@@ -990,18 +1073,60 @@ function initGarage() {
   $('carPrev').onclick = () => pickCar(carIdx - 1);
   $('carNext').onclick = () => pickCar(carIdx + 1);
   $('tr_' + trackId).checked = true;
+  document.querySelectorAll('input[name="tilt"]').forEach(r => r.addEventListener('change', () => setTilt(r.value, true)));
+  const savedTilt = store('sundown.tilt');
+  if (TILT_FULL[savedTilt] && canTilt()) {
+    if (window.DeviceOrientationEvent.requestPermission) { tilt.on = true; tiltSense = savedTilt; showTilt(); }
+    else setTilt(savedTilt, false);
+  } else showTilt();
+  document.querySelectorAll('input[name="weather"]').forEach(r => r.addEventListener('change', () => pickWeather(r.value)));
   document.querySelectorAll('input[name="track"]').forEach(r => r.addEventListener('change', () => pickTrack(r.value)));
   showCar();
 }
-const world = () => ({ segs, N, SEG, TRACK, M, K:K0, trackId, theme:track.theme, name:track.name });
+const world = () => ({ segs, N, SEG, TRACK, M, K:K0, trackId, theme:track.theme, name:track.name, weather });
 
 /* ---------- boot ---------- */
 let last = 0;
 function draw(dt) {
   if (!ready) return;
-  GFX.draw({ state, race:race || preview, results:!!(race && race.endShown) }, dt);
+  GFX.draw({ state, race:race || preview, results:!!(race && race.endShown), lean:tilt.angle }, dt);
+}
+function drawWheel() {
+  const el = $('wheel'), mag = clamp((Math.abs(wheel.angle) - 4) / (WHEEL_LOCK - 4), 0, 1);
+  wheel.steer = Math.sign(wheel.angle) * Math.pow(mag, 1.15);
+  el.firstElementChild.style.transform = `rotate(${wheel.angle.toFixed(1)}deg)`;
+  el.classList.toggle('on', wheel.finger !== null);
+  el.setAttribute('aria-valuenow', Math.round(wheel.steer * 100));
+}
+function returnWheel(dt) {
+  if (wheel.finger !== null || !wheel.angle) return;
+  wheel.angle = Math.sign(wheel.angle) * Math.max(0, Math.abs(wheel.angle) - 520 * dt);
+  drawWheel();
+}
+function initWheel() {
+  const el = $('wheel');
+  // the finger's direction from the hub, in degrees; near the hub a small slip would swing it wildly, so that is ignored
+  const read = e => { const b = el.getBoundingClientRect(), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2;
+    return Math.hypot(dx, dy) < b.width * .14 ? null : Math.atan2(dy, dx) * 180 / Math.PI; };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (wheel.finger !== null) return;
+    wheel.finger = e.pointerId; wheel.at = read(e);
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    drawWheel();
+  });
+  el.addEventListener('pointermove', e => {
+    if (e.pointerId !== wheel.finger) return;
+    const now = read(e);
+    if (now !== null && wheel.at !== null) wheel.angle = clamp(wheel.angle + mod(now - wheel.at + 180, 360) - 180, -WHEEL_LOCK, WHEEL_LOCK);
+    wheel.at = now; drawWheel();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, e => { if (e.pointerId === wheel.finger) { wheel.finger = null; drawWheel(); } });
+  el.addEventListener('contextmenu', e => e.preventDefault());
 }
 function frame(now) {
+  returnWheel(clamp((now - last) / 1000 || 0, 0, .1));
+  readTilt(clamp((now - last) / 1000 || 0, 0, .1));
+  if (snd) snd.rg.gain.setTargetAtTime(rainy() && state !== 'paused' && !document.hidden ? (weather === 'storm' ? .2 : .12) : 0, ac.currentTime, .3);
   const dt = clamp((now - last) / 1000 || 0, 0, .1); last = now;
   pollPad();
   if (!manual) {
@@ -1018,6 +1143,8 @@ async function boot(saved) {
   const savedCar = store('sundown.car');
   if (savedCar && CARS[savedCar[0]] && PAINTS.includes(savedCar[1])) [carIdx, paintColor] = savedCar;
   loadTrack((saved && saved.track) || store('sundown.track') || 'sundown');
+  const savedWeather = store('sundown.weather');
+  if (WEATHERS.includes(savedWeather)) weather = savedWeather;
   initGarage();
   if (matchMedia('(pointer: coarse)').matches) setTouch(true);
   preview = newRace();
@@ -1027,7 +1154,7 @@ async function boot(saved) {
     await (document.fonts ? Promise.race([document.fonts.load('italic 800 40px "Barlow Condensed"'), new Promise(r => setTimeout(r, 1500))]).catch(() => {}) : null);
     const size = () => GFX.resize(stage.clientWidth, stage.clientHeight);
     size();
-    await GFX.init(Object.assign(world(), { canvas:cv, carIdx, paintColor, cars:RIVAL_CARS, maxs:MAXS, road:ROAD, kinds:KINDS, rivals:RIVALS, gridDist, gridX, events, reduced,
+    await GFX.init(Object.assign(world(), { canvas:cv, carIdx, paintColor, thunder, cars:RIVAL_CARS, maxs:MAXS, road:ROAD, kinds:KINDS, rivals:RIVALS, gridDist, gridX, events, reduced,
       art:{ drawBoard, drawChevron } }), (label, f) => { $('loadStep').textContent = label; $('loadBar').style.width = f * 100 + '%'; });
     size();
     new ResizeObserver(size).observe(stage);
@@ -1041,7 +1168,7 @@ if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.cla
   diff, track:trackId, before:state === 'paused' ? before : state,
   race:race && (state === 'racing' || state === 'countdown' || state === 'paused') ? race : null
 }));
-window.__sundown = { pollPad, get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, bend:d => segAt(d).curve * K0 / (SEG * M), pickTrack, pickCar };
+window.__sundown = { wheel, returnWheel, setTilt, readTilt, tilt, pickWeather, pollPad, get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, bend:d => segAt(d).curve * K0 / (SEG * M), pickTrack, pickCar };
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot);
 else boot((window.claude && window.claude.hot && window.claude.hot.data) || {});
 })();

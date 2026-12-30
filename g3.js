@@ -237,7 +237,7 @@ const sky = {};
 let sun, hemi, skyMesh, envScene, pmrem, envRT, envT = -9, tod = .45, sunDir;
 const SKY_FS = `
 uniform vec3 uSunDir, uZenith, uHorizon, uSun, uCloud, uShade, uGround;
-uniform float uDisc, uNoise, uTime, uStars, uHdri, uAtmos, uAir;
+uniform float uDisc, uNoise, uTime, uStars, uHdri, uAtmos, uAir, uOver, uFlash;
 varying vec3 vDir;
 float h21(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p), u = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), u.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), u.x), u.y); }
@@ -272,18 +272,28 @@ void main(){
     col += uSun*smoothstep(0.99945, 0.99975, dot(d, uSunDir))*30.0*uDisc*(1.0 - c*0.92);
     if (uStars > 0.0 && h > 0.05) { vec3 g = floor(d*300.0); float s = step(0.9984, fract(sin(dot(g, vec3(12.9898,78.233,37.719)))*43758.5453)); col += vec3(s*1.4)*uStars*smoothstep(0.08,0.45,h)*(1.0-c); }
   }
+  if (uOver > 0.0) {
+    // a lid of moving rain cloud
+    vec2 q = d.xz/(abs(h)+0.18)*0.9 + vec2(uTime*0.02, uTime*0.008);
+    float m = fbm6(q + fbm6(q*0.7));
+    float lum = dot(uHorizon, vec3(0.3, 0.5, 0.2));
+    vec3 grey = vec3(0.8, 0.87, 1.0)*(lum*0.55 + 0.012)*mix(1.35, 0.35, smoothstep(0.25, 0.75, m));
+    grey = mix(grey, vec3(0.8, 0.87, 1.0)*(lum*0.6 + 0.02), 1.0 - smoothstep(0.0, 0.14, h));
+    col = mix(col, grey, uOver);
+    col += vec3(0.75, 0.82, 1.0)*uFlash*(0.25 + 1.6*smoothstep(0.35, 0.8, m));
+  }
   col = mix(col, uGround, smoothstep(0.0, -0.1, h));
   gl_FragColor = vec4(col, 1.0);
 }`;
 function buildSky() {
   const u = { uSunDir:{ value:new T.Vector3(0,1,0) }, uZenith:{ value:new T.Color() }, uHorizon:{ value:new T.Color() }, uSun:{ value:new T.Color() }, uCloud:{ value:new T.Color() },
-    uShade:{ value:new T.Color() }, uGround:{ value:new T.Color() }, uDisc:{ value:1 }, uStars:{ value:0 }, uHdri:{ value:1 }, uAtmos:U.uAtmos, uAir:{ value:16 }, uNoise:U.uNoise, uTime:U.uTime };
+    uShade:{ value:new T.Color() }, uGround:{ value:new T.Color() }, uDisc:{ value:1 }, uStars:{ value:0 }, uHdri:{ value:1 }, uAtmos:U.uAtmos, uAir:{ value:16 }, uNoise:U.uNoise, uTime:U.uTime, uOver:{ value:0 }, uFlash:{ value:0 } };
   const vs = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
   sky.u = u;
   const mat = new T.ShaderMaterial({ uniforms:u, vertexShader:vs, fragmentShader:SKY_FS, side:T.BackSide, depthWrite:false });
   skyMesh = new T.Mesh(new T.SphereGeometry(2200, 32, 20), mat); skyMesh.renderOrder = 100; skyMesh.frustumCulled = false; scene.add(skyMesh);
   // the same sky without the sun disc is captured into an HDR environment map for lighting
-  sky.envU = Object.assign({}, u, { uDisc:{ value:0 }, uStars:{ value:0 } });
+  sky.envU = Object.assign({}, u, { uDisc:{ value:0 }, uStars:{ value:0 }, uFlash:{ value:0 } });
   envScene = new T.Scene();
   envScene.add(new T.Mesh(new T.SphereGeometry(40, 32, 20), new T.ShaderMaterial({ uniforms:sky.envU, vertexShader:vs, fragmentShader:SKY_FS, side:T.BackSide, depthWrite:false })));
   pmrem = new T.PMREMGenerator(renderer);
@@ -313,6 +323,16 @@ function setDaylight(t, force) {
   const fog = fx.hdri ? mix('fog') : [.5,.6,.72];
   scene.fog.color.setRGB(...fog); scene.fog.density = mix('fogD');
   sky.exposure = mix('exposure');
+  // rain: cloud covers the sun, shadows go soft and the air turns grey and thick
+  const wet = wetness();
+  u.uOver.value = wet ? (wet > 1 ? 1 : .9) : 0;
+  sky.sunI = sun.intensity * (wet > 1 ? .22 : wet ? .4 : 1); sun.intensity = sky.sunI;
+  sky.hemiI = hemi.intensity + (wet && !fx.hdri ? .2 : 0); hemi.intensity = sky.hemiI;
+  if (wet) {
+    const c = scene.fog.color, g = (c.r * .3 + c.g * .5 + c.b * .2) * (wet > 1 ? .45 : .7);
+    c.setRGB(g * .85, g * .92, g * 1.08);
+    scene.fog.density *= wet > 1 ? 1.9 : 1.55;
+  }
   if (fx.hdri && (force || Math.abs(t - envT) > .05)) {
     envT = t;
     const rt = pmrem.fromScene(envScene, 0, .1, 100);
@@ -320,6 +340,84 @@ function setDaylight(t, force) {
     if (envRT) envRT.dispose();
     envRT = rt;
   }
+}
+
+/* ---------- rain, lightning and thunder ---------- */
+const RAIN_DROPS = { low:1200, medium:2600, high:4800 };
+let rain = null, bolt = null, flash = 0, flashAt = 4, strikeAge = 9;
+// 0 dry, 1 rain, 2 storm. The mountain track keeps its snow.
+const wetness = () => G.theme === 'snow' ? 0 : G.weather === 'storm' ? 2 : G.weather === 'rain' ? 1 : 0;
+function buildRain() {
+  lastCam = new T.Vector3(); camVel = new T.Vector3();
+  const max = RAIN_DROPS.high, g = new T.InstancedBufferGeometry(), seed = new Float32Array(max * 3);
+  g.index = new T.BufferAttribute(new Uint16Array([0, 1, 2, 2, 1, 3]), 1);
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3));
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  g.setAttribute('aSeed', new T.InstancedBufferAttribute(seed, 3));
+  const u = { uCam:{ value:new T.Vector3() }, uFall:{ value:new T.Vector3(2, -22, 1) }, uStreak:{ value:new T.Vector3() }, uTime:U.uTime, uAlpha:{ value:.3 }, uFlash:sky.u.uFlash };
+  const mat = new T.ShaderMaterial({ uniforms:u, transparent:true, depthWrite:false,
+    vertexShader:`attribute vec3 aSeed; uniform vec3 uCam, uFall, uStreak; uniform float uTime; varying float vA;
+      void main(){ vec3 box = vec3(44.0, 22.0, 44.0);
+        vec3 p = mod(aSeed*box + uFall*uTime*(0.85 + 0.3*aSeed.x) - uCam, box) - box*0.5 + uCam;
+        vec3 q = p - uStreak*position.y;
+        vec3 side = normalize(cross(uStreak, q - cameraPosition) + vec3(1e-5));
+        q += side*position.x*0.011;
+        float d = distance(p, cameraPosition);
+        vA = smoothstep(1.5, 5.0, d)*(1.0 - smoothstep(15.0, 24.0, d))*(1.0 - 0.6*position.y);
+        gl_Position = projectionMatrix*viewMatrix*vec4(q, 1.0); }`,
+    fragmentShader:`uniform float uAlpha, uFlash; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.62, 0.72, 0.9)*(1.0 + uFlash*3.0), vA*uAlpha); }` });
+  rain = new T.Mesh(g, mat); rain.frustumCulled = false; rain.renderOrder = 3; rain.visible = false; scene.add(rain); hidden.push(rain);
+  bolt = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color:new T.Color(14, 16, 24), fog:false, side:T.DoubleSide }));
+  bolt.frustumCulled = false; bolt.visible = false; scene.add(bolt);
+}
+// a jagged fork from the cloud to the horizon, somewhere ahead of the camera
+function strike() {
+  const dir = new T.Vector3(); camera.getWorldDirection(dir);
+  const az = Math.atan2(dir.z, dir.x) + (Math.random() - .5) * 1.1, r = 900;
+  const x0 = camera.position.x + Math.cos(az) * r, z0 = camera.position.z + Math.sin(az) * r, rx = -Math.sin(az), rz = Math.cos(az);
+  const pts = [], tri = (ax, ay, bx, by, w) => pts.push(
+    x0 + rx * (ax - w), ay, z0 + rz * (ax - w), x0 + rx * (ax + w), ay, z0 + rz * (ax + w), x0 + rx * (bx - w * .8), by, z0 + rz * (bx - w * .8),
+    x0 + rx * (ax + w), ay, z0 + rz * (ax + w), x0 + rx * (bx + w * .8), by, z0 + rz * (bx + w * .8), x0 + rx * (bx - w * .8), by, z0 + rz * (bx - w * .8));
+  let x = 0, y = 390, w = 2.4;
+  while (y > 0) {
+    const nx = x + (Math.random() - .5) * 60, ny = y - 22 - Math.random() * 26;
+    tri(x, y, nx, ny, w);
+    if (Math.random() < .28) { let fx0 = nx, fy = ny, side = Math.random() < .5 ? -1 : 1; for (let i = 0; i < 3; i++) { const bx = fx0 + side * (14 + Math.random() * 26), by = fy - 12 - Math.random() * 20; tri(fx0, fy, bx, by, w * .35); fx0 = bx; fy = by; } }
+    x = nx; y = ny; w *= .93;
+  }
+  bolt.geometry.dispose(); bolt.geometry = new T.BufferGeometry();
+  bolt.geometry.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+}
+let lastCam, camVel;
+function weather(view, dt, tun) {
+  const wet = wetness(), live = view.state !== 'paused';
+  U.uRain.value = wet ? 1 : 0;
+  rain.visible = wet > 0 && tun < .5;
+  if (rain.visible) {
+    const u = rain.material.uniforms;
+    // streaks lean with the car's speed, as rain does through a windscreen
+    if (live && dt > 0) { const v = camera.position.clone().sub(lastCam).divideScalar(dt); if (v.length() > 130) v.set(0, 0, 0); camVel.lerp(v, Math.min(1, dt * 6)); }
+    u.uCam.value.copy(camera.position);
+    u.uStreak.value.copy(u.uFall.value).sub(camVel).multiplyScalar(.032);
+    u.uAlpha.value = (wet > 1 ? .5 : .38) * (1 - tun * 2);
+    rain.geometry.instanceCount = Math.round(RAIN_DROPS[quality] * (wet > 1 ? 1 : .65));
+  }
+  lastCam.copy(camera.position);
+  if (wet > 1 && live) {
+    flashAt -= dt;
+    if (flashAt <= 0) {
+      flashAt = 5 + Math.random() * 9; strikeAge = 0;
+      const near = Math.random();
+      if (fx.flash) strike();
+      if (G.thunder) G.thunder(.3 + (1 - near) * 2.2, .35 + near * .5);
+    }
+  }
+  if (live) strikeAge += dt;
+  // two quick pulses, then dark again
+  flash = wet > 1 && fx.flash ? (strikeAge < .09 ? 1 : strikeAge < .16 ? .15 : strikeAge < .5 ? .75 * (1 - (strikeAge - .16) / .34) : 0) : 0;
+  sky.u.uFlash.value = flash * .55;
+  bolt.visible = flash > .3 && tun < .5;
+  hemi.intensity = sky.hemiI + flash * 1.7 * (1 - tun);
 }
 
 /* ---------- post-processing ---------- */
@@ -542,6 +640,8 @@ function setCamera(view, dt) {
   camera.fov = cut ? fov : lerp(camera.fov, fov, 1 - Math.exp(-dt * 6));
   if (mode === 'menu' && aspect > 1.1) camera.setViewOffset(cssW, cssH, -cssW * .17, 0, cssW, cssH); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  // tilt steering: the view leans a little against the phone, so the horizon feels steady in your hands
+  if (view.lean && state !== 'menu' && state !== 'paused' && !G.reduced) camera.rotateZ(-clamp(view.lean * .0045, -.11, .11));
   if (shake > 0 && !G.reduced) { camera.position.x += (Math.random() - .5) * shake * .5; camera.position.y += (Math.random() - .5) * shake * .3; }
   camera.updateMatrixWorld();
   return cut;
@@ -607,6 +707,7 @@ function emit(view, dt, fwd) {
     if (p.boosting && !lastBoost) for (let i = 0; i < 16; i++) puff(glow, local(car, (i % 2 ? .45 : -.45), .42, -2.3), back(.6, 1), 5, { life:.35, size:.05, stretch:5, grav:-6, a:1, r:8, g:4, b:1 });
     lastBoost = p.boosting;
     wheelSpray(car, 'p', p.dist, p.x, p.speed, dt, fwd, true);
+    if (wetness() && sp > .15 && !off && tunnelAmt(mod(Math.floor(p.dist / SEG), N)) < .5) smoke(due('rain', 70 * Math.min(1, sp * 1.4), dt), [.62,.68,.8], .2, .55);
   }
   // collisions and scrapes
   for (const e of G.events.splice(0)) {
@@ -645,7 +746,10 @@ function update(view, dt) {
     const f = placeCar(c, r.dist, r.x, r.steer * .12, r.speed, mdt, r.sus, r.yaw);
     c.head.color.setRGB(lights ? 3.5 : .8, lights ? 3.2 : .8, lights ? 2.5 : .75);
     c.tail.color.setRGB(1.3, .03, .02);
-    if (fx.particles && !paused && state !== 'menu' && Math.abs(gap) * M < 70) wheelSpray(c, 'r' + i, r.dist, r.x, r.speed, dt, f, false);
+    if (fx.particles && !paused && state !== 'menu' && Math.abs(gap) * M < 70) {
+      wheelSpray(c, 'r' + i, r.dist, r.x, r.speed, dt, f, false);
+      if (wetness() && r.speed > G.maxs * .15) for (let k = due('wet' + i, 26, dt); k > 0; k--) puff(soft, local(c, k % 2 ? .9 : -.9, .2, -2), { x:f.tx * r.speed * M * .5, y:.8, z:f.tz * r.speed * M * .5 }, 1.5, { life:.7, size:.6, grow:2.4, drag:1.8, a:.16, r:.55, g:.6, b:.72 });
+    }
   });
   if (beacon) beacon.color.setRGB(1 + tod * 9, .8 + tod * 6, .3 + tod * 2);
   if (fx.particles) { if (!paused) emit(view, dt, fwd); soft.update(paused ? 0 : dt); glow.update(paused ? 0 : dt); }
@@ -657,6 +761,7 @@ let lastVPok = false;
 function draw(view, dt) {
   update(view, dt);
   const cut = setCamera(view, dt), q = Q[quality];
+  weather(view, dt, tunnelAmt(mod(Math.floor(view.race.p.dist / SEG), N)));
   // keep the shadow map centred just ahead of the camera, snapped to its texels
   const fwd = new T.Vector3(); camera.getWorldDirection(fwd);
   const focus = camera.position.clone().addScaledVector(fwd, 30); focus.y = 0;
@@ -767,7 +872,7 @@ async function init(game, progress) {
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(60, 1.6, .4, 4600);
   U = { uNoise:{ value:1 }, uRough:{ value:1 }, uSSS:{ value:1 }, uRefl:{ value:1 }, uTime:{ value:0 }, uReflTex:{ value:null }, uReflMatrix:{ value:new T.Matrix4() },
-    uPbr:{ value:1 }, uAtmos:{ value:1 }, uSnow:{ value:0 }, uNight:{ value:0 }, uSunW:{ value:new T.Vector3(0,1,0) }, uSunCol:{ value:new T.Color() } };
+    uPbr:{ value:1 }, uAtmos:{ value:1 }, uSnow:{ value:0 }, uNight:{ value:0 }, uRain:{ value:0 }, uSunW:{ value:new T.Vector3(0,1,0) }, uSunCol:{ value:new T.Color() } };
   patchShadows(); initPass();
   progress('Generating textures from noise', .1); await pause();
   bakeAll(); foliageTextures(); buildPost();
@@ -779,7 +884,7 @@ async function init(game, progress) {
   rivalCars = G.rivals.map(([, color, num], i) => makeCar(G.cars[i], color, num));
   soft = particleSystem(900, false); glow = particleSystem(900, true); buildSkids();
   progress('Lighting the sky', .92); await pause();
-  buildSky(); finishWorld();
+  buildSky(); buildRain(); finishWorld();
 }
 async function setTrack(game, progress) {
   Object.assign(G, game);
@@ -795,6 +900,8 @@ function setCar(style, color) {
 
 const api = {
   init, setTrack, setCar, draw, resize, adapt, at:(d, x) => at(d, x), wetAt:(d, x) => wetAt(d, x),
+  setWeather(w) { G.weather = w; envT = -9; },
+  strikeNow() { flashAt = 0; },
   fx, setFx(name, on) { fx[name] = on; if (renderer && sun) applyFx(); },
   get quality() { return quality; }, setQuality(q) { quality = q; if (renderer && sun) applyQuality(); },
   get grade() { return gradeName; }, setGrade(g) { if (GRADES[g]) gradeName = g; },

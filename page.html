@@ -91,6 +91,7 @@ legend{padding:0;margin-bottom:6px}
 .seg span{display:block;text-align:center;padding:7px 4px;border:2px solid var(--line);border-radius:6px;font-family:var(--display);font-weight:700;font-size:20px;text-transform:uppercase;cursor:pointer}
 .seg input:checked+span{background:var(--paper);border-color:var(--paper);color:var(--bezel)}
 .seg input:focus-visible+span{outline:3px solid var(--flag);outline-offset:2px}
+.seg input:disabled+span{opacity:.35;cursor:default}
 button{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.03em;cursor:pointer;color:var(--paper);background:transparent;border:2px solid var(--line);border-radius:6px;font-size:19px;padding:8px 16px;white-space:nowrap}
 button.primary{background:var(--flag);border-color:var(--flag);color:var(--flag-ink);font-size:28px;font-style:italic;font-weight:800;padding:9px 24px}
 button:hover{filter:brightness(1.1)}
@@ -137,6 +138,7 @@ details .keys{margin-top:8px}
 #loading{background:var(--bezel)}
 #loadBar{display:block;height:100%;width:4%;background:var(--flag);transition:width .2s}
 .is-touch .touchonly{display:block}
+.is-tilt #wheel{visibility:hidden;pointer-events:none}
 .is-touch details{display:none}
 table{width:100%;border-collapse:collapse;font-family:var(--display);font-size:19px;font-variant-numeric:tabular-nums;text-transform:uppercase}
 td{padding:2px 8px;border-bottom:1px solid var(--line);font-weight:600}
@@ -151,6 +153,21 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
 .tbtn{width:clamp(58px,18cqmin,90px);height:clamp(58px,18cqmin,90px);border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;
   background:rgba(13,20,36,.6);border:2px solid rgba(247,243,232,.55);touch-action:none;font-size:clamp(13px,3.8cqmin,18px);letter-spacing:0;-webkit-tap-highlight-color:transparent}
 .tbtn svg{width:42%;height:42%;fill:currentColor}
+#touch .grp.right{flex-direction:column;align-items:flex-end;gap:10px}
+#touch .row{display:flex;gap:10px;align-items:flex-end}
+/* foot pedals: a metal plate with rubber grips, pressed away from you when held */
+.pedal{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;padding:8px 7px 7px;border-radius:12px 12px 18px 18px;
+  border:2px solid rgba(247,243,232,.6);background:linear-gradient(180deg,rgba(150,160,180,.72),rgba(62,72,96,.8));color:var(--paper);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  font-size:clamp(12px,3.4cqmin,16px);letter-spacing:0;text-shadow:0 1px 3px #000;transform-origin:50% 100%;transform:perspective(320px) rotateX(0deg)}
+.pedal i{flex:1;width:100%;border-radius:6px;background:repeating-linear-gradient(180deg,rgba(9,13,24,.85) 0 7px,transparent 7px 13px)}
+#tGas{width:clamp(62px,17cqmin,88px);height:clamp(116px,33cqmin,172px)}
+#tBrake{width:clamp(70px,19cqmin,100px);height:clamp(92px,26cqmin,136px)}
+.pedal.on{transform:perspective(320px) rotateX(20deg);color:var(--flag-ink);text-shadow:none}
+#tGas.on{background:var(--flag);border-color:var(--flag)}
+#tBrake.on{background:#ff6a55;border-color:#ff6a55}
+#wheel{width:clamp(132px,40cqmin,210px);aspect-ratio:1;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;opacity:.9}
+#wheel svg{display:block;width:100%;height:100%;will-change:transform}
+#wheel.on{opacity:1}
 .tbtn.on{background:var(--paper);color:var(--bezel)}
 #tBoost{--charge:.5;border:0;background:conic-gradient(var(--flag) calc(var(--charge) * 360deg),rgba(13,20,36,.6) 0);position:relative;isolation:isolate}
 #tBoost::before{content:"";position:absolute;inset:6px;border-radius:50%;background:rgba(13,20,36,.88);z-index:-1}
@@ -239,13 +256,26 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
 
   <div id="touch" hidden>
     <div class="grp">
-      <button class="tbtn" id="tLeft" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M17 3 5 12l12 9z"/></svg></button>
-      <button class="tbtn" id="tRight" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M7 3l12 9-12 9z"/></svg></button>
+      <div id="wheel" role="slider" aria-label="Steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#141a2a" stroke-width="13"/>
+          <circle cx="50" cy="50" r="48.5" fill="none" stroke="#f7f3e8" stroke-opacity=".6" stroke-width="1.5"/>
+          <circle cx="50" cy="50" r="35.5" fill="none" stroke="#f7f3e8" stroke-opacity=".35" stroke-width="1"/>
+          <path d="M9 47 36 43h28l27 4v7L64 57q-6 2-8 10l-1 24h-10l-1-24q-2-8-8-10L9 54z" fill="#2a344d" stroke="#f7f3e8" stroke-opacity=".55" stroke-width="1.2"/>
+          <circle cx="50" cy="50" r="10" fill="#141a2a" stroke="#ffc83d" stroke-width="2"/>
+          <rect x="46.5" y="1.8" width="7" height="12.4" rx="2" fill="#ffc83d"/>
+        </svg>
+      </div>
     </div>
-    <div class="grp">
-      <button class="tbtn" id="tBrake">Brake</button>
-      <button class="tbtn" id="tDrift">Drift</button>
-      <button class="tbtn" id="tBoost">Boost</button>
+    <div class="grp right">
+      <div class="row">
+        <button class="tbtn" id="tDrift">Drift</button>
+        <button class="tbtn" id="tBoost">Boost</button>
+      </div>
+      <div class="row">
+        <button class="pedal" id="tBrake" aria-label="Brake and reverse"><i></i><span>Brake</span></button>
+        <button class="pedal" id="tGas" aria-label="Accelerate"><i></i><span>Gas</span></button>
+      </div>
     </div>
   </div>
 
@@ -265,6 +295,7 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
         <label class="sw"><input type="checkbox" id="fx_sss" checked><i></i>Subsurface scattering</label>
         <label class="sw"><input type="checkbox" id="fx_particles" checked><i></i>Particles</label>
         <label class="sw"><input type="checkbox" id="fx_blur" checked><i></i>Motion blur</label>
+        <label class="sw"><input type="checkbox" id="fx_flash" checked><i></i>Lightning flashes</label>
         <label class="sw"><input type="checkbox" id="fx_grade" checked><i></i>Color grade</label>
       </div>
       <fieldset><legend class="k">Color grade look</legend><div class="seg"><label><input type="radio" name="grade" value="golden" id="grade_golden"><span>Golden</span></label><label><input type="radio" name="grade" value="teal" id="grade_teal"><span>Teal</span></label><label><input type="radio" name="grade" value="film" id="grade_film"><span>Film</span></label><label><input type="radio" name="grade" value="noir" id="grade_noir"><span>Noir</span></label></div></fieldset>
@@ -296,6 +327,25 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
         </div>
         <span class="hint" id="trackBlurb"></span>
       </fieldset>
+      <fieldset id="tiltSet" hidden>
+        <legend class="k">Tilt steering</legend>
+        <div class="seg">
+          <label><input type="radio" name="tilt" value="off" id="tilt_off" checked><span>Off</span></label>
+          <label><input type="radio" name="tilt" value="low" id="tilt_low"><span>Calm</span></label>
+          <label><input type="radio" name="tilt" value="normal" id="tilt_normal"><span>Normal</span></label>
+          <label><input type="radio" name="tilt" value="high" id="tilt_high"><span>Quick</span></label>
+        </div>
+        <span class="hint" id="tiltHint"></span>
+      </fieldset>
+      <fieldset>
+        <legend class="k">Weather</legend>
+        <div class="seg">
+          <label><input type="radio" name="weather" value="clear" id="wx_clear" checked><span>Clear</span></label>
+          <label><input type="radio" name="weather" value="rain" id="wx_rain"><span>Rain</span></label>
+          <label><input type="radio" name="weather" value="storm" id="wx_storm"><span>Storm</span></label>
+        </div>
+        <span class="hint" id="weatherHint"></span>
+      </fieldset>
       <fieldset>
         <legend class="k">Car</legend>
         <div class="car"><button type="button" id="carPrev" aria-label="Previous car">&lsaquo;</button><div aria-live="polite"><b id="carName">Falcon GT</b><span class="hint" id="carBlurb"></span></div><button type="button" id="carNext" aria-label="Next car">&rsaquo;</button></div>
@@ -324,7 +374,7 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
         <dt></dt><dd><kbd>A</kbd> or <kbd>LB</kbd> drift, <kbd>X</kbd> or <kbd>RB</kbd> boost</dd>
         <dt></dt><dd><kbd>Start</kbd> start or pause, <kbd>B</kbd> menu when paused</dd>
       </dl></details>
-      <p class="touchonly">Gas is automatic. Steer with your left thumb, drift and boost with your right.</p>
+      <p class="touchonly">Turn the wheel with your left thumb. Hold the Gas and Brake pedals with your right. Drift and Boost keep the gas on.</p>
       <p class="muted">Hold drift through a bend, then let go for a burst of speed. Add the brake to spin a full 360.</p>
       <p id="record" class="muted" hidden></p>
     </div>

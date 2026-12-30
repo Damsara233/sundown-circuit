@@ -93,6 +93,7 @@ legend{padding:0;margin-bottom:6px}
 .seg span{display:block;text-align:center;padding:7px 4px;border:2px solid var(--line);border-radius:6px;font-family:var(--display);font-weight:700;font-size:20px;text-transform:uppercase;cursor:pointer}
 .seg input:checked+span{background:var(--paper);border-color:var(--paper);color:var(--bezel)}
 .seg input:focus-visible+span{outline:3px solid var(--flag);outline-offset:2px}
+.seg input:disabled+span{opacity:.35;cursor:default}
 button{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.03em;cursor:pointer;color:var(--paper);background:transparent;border:2px solid var(--line);border-radius:6px;font-size:19px;padding:8px 16px;white-space:nowrap}
 button.primary{background:var(--flag);border-color:var(--flag);color:var(--flag-ink);font-size:28px;font-style:italic;font-weight:800;padding:9px 24px}
 button:hover{filter:brightness(1.1)}
@@ -139,6 +140,7 @@ details .keys{margin-top:8px}
 #loading{background:var(--bezel)}
 #loadBar{display:block;height:100%;width:4%;background:var(--flag);transition:width .2s}
 .is-touch .touchonly{display:block}
+.is-tilt #wheel{visibility:hidden;pointer-events:none}
 .is-touch details{display:none}
 table{width:100%;border-collapse:collapse;font-family:var(--display);font-size:19px;font-variant-numeric:tabular-nums;text-transform:uppercase}
 td{padding:2px 8px;border-bottom:1px solid var(--line);font-weight:600}
@@ -153,6 +155,21 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
 .tbtn{width:clamp(58px,18cqmin,90px);height:clamp(58px,18cqmin,90px);border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;
   background:rgba(13,20,36,.6);border:2px solid rgba(247,243,232,.55);touch-action:none;font-size:clamp(13px,3.8cqmin,18px);letter-spacing:0;-webkit-tap-highlight-color:transparent}
 .tbtn svg{width:42%;height:42%;fill:currentColor}
+#touch .grp.right{flex-direction:column;align-items:flex-end;gap:10px}
+#touch .row{display:flex;gap:10px;align-items:flex-end}
+/* foot pedals: a metal plate with rubber grips, pressed away from you when held */
+.pedal{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;padding:8px 7px 7px;border-radius:12px 12px 18px 18px;
+  border:2px solid rgba(247,243,232,.6);background:linear-gradient(180deg,rgba(150,160,180,.72),rgba(62,72,96,.8));color:var(--paper);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  font-size:clamp(12px,3.4cqmin,16px);letter-spacing:0;text-shadow:0 1px 3px #000;transform-origin:50% 100%;transform:perspective(320px) rotateX(0deg)}
+.pedal i{flex:1;width:100%;border-radius:6px;background:repeating-linear-gradient(180deg,rgba(9,13,24,.85) 0 7px,transparent 7px 13px)}
+#tGas{width:clamp(62px,17cqmin,88px);height:clamp(116px,33cqmin,172px)}
+#tBrake{width:clamp(70px,19cqmin,100px);height:clamp(92px,26cqmin,136px)}
+.pedal.on{transform:perspective(320px) rotateX(20deg);color:var(--flag-ink);text-shadow:none}
+#tGas.on{background:var(--flag);border-color:var(--flag)}
+#tBrake.on{background:#ff6a55;border-color:#ff6a55}
+#wheel{width:clamp(132px,40cqmin,210px);aspect-ratio:1;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;opacity:.9}
+#wheel svg{display:block;width:100%;height:100%;will-change:transform}
+#wheel.on{opacity:1}
 .tbtn.on{background:var(--paper);color:var(--bezel)}
 #tBoost{--charge:.5;border:0;background:conic-gradient(var(--flag) calc(var(--charge) * 360deg),rgba(13,20,36,.6) 0);position:relative;isolation:isolate}
 #tBoost::before{content:"";position:absolute;inset:6px;border-radius:50%;background:rgba(13,20,36,.88);z-index:-1}
@@ -241,13 +258,26 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
 
   <div id="touch" hidden>
     <div class="grp">
-      <button class="tbtn" id="tLeft" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M17 3 5 12l12 9z"/></svg></button>
-      <button class="tbtn" id="tRight" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M7 3l12 9-12 9z"/></svg></button>
+      <div id="wheel" role="slider" aria-label="Steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#141a2a" stroke-width="13"/>
+          <circle cx="50" cy="50" r="48.5" fill="none" stroke="#f7f3e8" stroke-opacity=".6" stroke-width="1.5"/>
+          <circle cx="50" cy="50" r="35.5" fill="none" stroke="#f7f3e8" stroke-opacity=".35" stroke-width="1"/>
+          <path d="M9 47 36 43h28l27 4v7L64 57q-6 2-8 10l-1 24h-10l-1-24q-2-8-8-10L9 54z" fill="#2a344d" stroke="#f7f3e8" stroke-opacity=".55" stroke-width="1.2"/>
+          <circle cx="50" cy="50" r="10" fill="#141a2a" stroke="#ffc83d" stroke-width="2"/>
+          <rect x="46.5" y="1.8" width="7" height="12.4" rx="2" fill="#ffc83d"/>
+        </svg>
+      </div>
     </div>
-    <div class="grp">
-      <button class="tbtn" id="tBrake">Brake</button>
-      <button class="tbtn" id="tDrift">Drift</button>
-      <button class="tbtn" id="tBoost">Boost</button>
+    <div class="grp right">
+      <div class="row">
+        <button class="tbtn" id="tDrift">Drift</button>
+        <button class="tbtn" id="tBoost">Boost</button>
+      </div>
+      <div class="row">
+        <button class="pedal" id="tBrake" aria-label="Brake and reverse"><i></i><span>Brake</span></button>
+        <button class="pedal" id="tGas" aria-label="Accelerate"><i></i><span>Gas</span></button>
+      </div>
     </div>
   </div>
 
@@ -267,6 +297,7 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
         <label class="sw"><input type="checkbox" id="fx_sss" checked><i></i>Subsurface scattering</label>
         <label class="sw"><input type="checkbox" id="fx_particles" checked><i></i>Particles</label>
         <label class="sw"><input type="checkbox" id="fx_blur" checked><i></i>Motion blur</label>
+        <label class="sw"><input type="checkbox" id="fx_flash" checked><i></i>Lightning flashes</label>
         <label class="sw"><input type="checkbox" id="fx_grade" checked><i></i>Color grade</label>
       </div>
       <fieldset><legend class="k">Color grade look</legend><div class="seg"><label><input type="radio" name="grade" value="golden" id="grade_golden"><span>Golden</span></label><label><input type="radio" name="grade" value="teal" id="grade_teal"><span>Teal</span></label><label><input type="radio" name="grade" value="film" id="grade_film"><span>Film</span></label><label><input type="radio" name="grade" value="noir" id="grade_noir"><span>Noir</span></label></div></fieldset>
@@ -298,6 +329,25 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
         </div>
         <span class="hint" id="trackBlurb"></span>
       </fieldset>
+      <fieldset id="tiltSet" hidden>
+        <legend class="k">Tilt steering</legend>
+        <div class="seg">
+          <label><input type="radio" name="tilt" value="off" id="tilt_off" checked><span>Off</span></label>
+          <label><input type="radio" name="tilt" value="low" id="tilt_low"><span>Calm</span></label>
+          <label><input type="radio" name="tilt" value="normal" id="tilt_normal"><span>Normal</span></label>
+          <label><input type="radio" name="tilt" value="high" id="tilt_high"><span>Quick</span></label>
+        </div>
+        <span class="hint" id="tiltHint"></span>
+      </fieldset>
+      <fieldset>
+        <legend class="k">Weather</legend>
+        <div class="seg">
+          <label><input type="radio" name="weather" value="clear" id="wx_clear" checked><span>Clear</span></label>
+          <label><input type="radio" name="weather" value="rain" id="wx_rain"><span>Rain</span></label>
+          <label><input type="radio" name="weather" value="storm" id="wx_storm"><span>Storm</span></label>
+        </div>
+        <span class="hint" id="weatherHint"></span>
+      </fieldset>
       <fieldset>
         <legend class="k">Car</legend>
         <div class="car"><button type="button" id="carPrev" aria-label="Previous car">&lsaquo;</button><div aria-live="polite"><b id="carName">Falcon GT</b><span class="hint" id="carBlurb"></span></div><button type="button" id="carNext" aria-label="Next car">&rsaquo;</button></div>
@@ -326,7 +376,7 @@ tr.you td{background:var(--flag);color:var(--flag-ink);font-weight:700}
         <dt></dt><dd><kbd>A</kbd> or <kbd>LB</kbd> drift, <kbd>X</kbd> or <kbd>RB</kbd> boost</dd>
         <dt></dt><dd><kbd>Start</kbd> start or pause, <kbd>B</kbd> menu when paused</dd>
       </dl></details>
-      <p class="touchonly">Gas is automatic. Steer with your left thumb, drift and boost with your right.</p>
+      <p class="touchonly">Turn the wheel with your left thumb. Hold the Gas and Brake pedals with your right. Drift and Boost keep the gas on.</p>
       <p class="muted">Hold drift through a bend, then let go for a burst of speed. Add the brake to spin a full 360.</p>
       <p id="record" class="muted" hidden></p>
     </div>
@@ -371,7 +421,7 @@ const Q = {
   high:   { scale:1,   dpr:1.5,  shadow:2048, ssao:16, refl:.5,  trees:1,   grass:1,   parts:1 }
 };
 let quality = 'high', gradeName = 'golden';
-const fx = { pbr:true, atmos:true, noise:true, normal:true, rough:true, ao:true, hdri:true, soft:true, reflect:true, sss:true, particles:true, blur:true, grade:true };
+const fx = { pbr:true, atmos:true, noise:true, normal:true, rough:true, ao:true, hdri:true, soft:true, reflect:true, sss:true, particles:true, blur:true, grade:true, flash:true };
 const materials = [];
 const tex = {};
 
@@ -810,10 +860,10 @@ function buildRoad() {
   for (let s = 0; s < 8; s++) grid.push(new T.Vector2(G.gridX(s), (G.gridDist(s) + SEG) * M));
   const roadMat = std({ color:lin(.085, .086, .095), map:tex.asphalt, normalMap:tex.asphaltN, normalScale:new T.Vector2(.5, .5), roughnessMap:tex.asphaltORM, aoMap:tex.asphaltORM, roughness:1, metalness:0 }, {
     key:'road', flat:.75,
-    uniforms:{ uWet:{ value:tex.wet }, uMacro:{ value:tex.macro }, uRipple:{ value:tex.waterN }, uGrid:{ value:grid }, uLen:{ value:LEN } },
+    uniforms:{ uRain:U.uRain, uWet:{ value:tex.wet }, uMacro:{ value:tex.macro }, uRipple:{ value:tex.waterN }, uGrid:{ value:grid }, uLen:{ value:LEN } },
     vsHead:'attribute vec3 aRoad; varying vec3 vRoad; uniform mat4 uReflMatrix; varying vec4 vRefl;',
     vsBody:'vRoad = aRoad; vRefl = uReflMatrix * vec4(vW, 1.0);',
-    fsHead:'varying vec3 vRoad; varying vec4 vRefl; uniform sampler2D uWet, uMacro, uRipple, uReflTex; uniform vec2 uGrid[8]; uniform float uLen; float gWet = 0.0, gPaint = 0.0;',
+    fsHead:'varying vec3 vRoad; varying vec4 vRefl; uniform sampler2D uWet, uMacro, uRipple, uReflTex; uniform vec2 uGrid[8]; uniform float uLen, uRain; float gWet = 0.0, gPaint = 0.0;',
     map:`{
       float lat = vRoad.x, dist = vRoad.y, lw = fwidth(lat);
       diffuseColor.rgb *= 1.0 - 0.28*uNoise*smoothstep(0.2, 0.0, abs(abs(lat)-0.45))*texture2D(uMacro, vec2(lat*0.7, dist*0.013)).r;
@@ -827,6 +877,8 @@ function buildRoad() {
       float wb = texture2D(uWet, vec2(lat*0.5+0.5, dist/uLen)).r;
       float wn = texture2D(uMacro, vec2(lat*1.9, dist*0.09)).r;
       gWet = smoothstep(0.4, 0.6, wb + (wn-0.5)*0.55) * uNoise * step(0.02, wb);
+      // rain soaks the whole road, with deeper puddles where water collects; tunnels stay dry
+      gWet = mix(gWet, max(gWet, 0.5 + 0.45*smoothstep(0.35, 0.75, wn + wb*0.5)), uRain*(1.0 - vRoad.z));
       diffuseColor.rgb *= mix(1.0, 0.4, gWet);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3,0.42,0.56), gWet*uSnow);   // ice patches
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.66,0.76), uSnow*smoothstep(0.55,0.95,abs(lat))*wn);
@@ -836,7 +888,7 @@ function buildRoad() {
     final:`{
       vec3 V = normalize(cameraPosition - vW);
       float F = 0.02 + 0.98*pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
-      vec2 dis = (texture2D(uRipple, vec2(vRoad.x*1.7, vRoad.y*0.16) + uTime*0.035).xy - 0.5) * 0.016;
+      vec2 dis = (texture2D(uRipple, vec2(vRoad.x*1.7, vRoad.y*0.16) + uTime*0.035).xy - 0.5) * (0.016 + 0.02*uRain);
       vec3 refl = textureLod(uReflTex, vRefl.xy/vRefl.w + dis, mix(3.5, 0.3, gWet)).rgb;
       float k = clamp(gWet*(F*1.5 + 0.2) + (1.0-gWet)*F*0.12*uRough, 0.0, 0.92) * uRefl * (1.0 - vRoad.z);
       outgoingLight = mix(outgoingLight, refl, k);
@@ -1509,7 +1561,7 @@ const sky = {};
 let sun, hemi, skyMesh, envScene, pmrem, envRT, envT = -9, tod = .45, sunDir;
 const SKY_FS = `
 uniform vec3 uSunDir, uZenith, uHorizon, uSun, uCloud, uShade, uGround;
-uniform float uDisc, uNoise, uTime, uStars, uHdri, uAtmos, uAir;
+uniform float uDisc, uNoise, uTime, uStars, uHdri, uAtmos, uAir, uOver, uFlash;
 varying vec3 vDir;
 float h21(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p), u = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), u.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), u.x), u.y); }
@@ -1544,18 +1596,28 @@ void main(){
     col += uSun*smoothstep(0.99945, 0.99975, dot(d, uSunDir))*30.0*uDisc*(1.0 - c*0.92);
     if (uStars > 0.0 && h > 0.05) { vec3 g = floor(d*300.0); float s = step(0.9984, fract(sin(dot(g, vec3(12.9898,78.233,37.719)))*43758.5453)); col += vec3(s*1.4)*uStars*smoothstep(0.08,0.45,h)*(1.0-c); }
   }
+  if (uOver > 0.0) {
+    // a lid of moving rain cloud
+    vec2 q = d.xz/(abs(h)+0.18)*0.9 + vec2(uTime*0.02, uTime*0.008);
+    float m = fbm6(q + fbm6(q*0.7));
+    float lum = dot(uHorizon, vec3(0.3, 0.5, 0.2));
+    vec3 grey = vec3(0.8, 0.87, 1.0)*(lum*0.55 + 0.012)*mix(1.35, 0.35, smoothstep(0.25, 0.75, m));
+    grey = mix(grey, vec3(0.8, 0.87, 1.0)*(lum*0.6 + 0.02), 1.0 - smoothstep(0.0, 0.14, h));
+    col = mix(col, grey, uOver);
+    col += vec3(0.75, 0.82, 1.0)*uFlash*(0.25 + 1.6*smoothstep(0.35, 0.8, m));
+  }
   col = mix(col, uGround, smoothstep(0.0, -0.1, h));
   gl_FragColor = vec4(col, 1.0);
 }`;
 function buildSky() {
   const u = { uSunDir:{ value:new T.Vector3(0,1,0) }, uZenith:{ value:new T.Color() }, uHorizon:{ value:new T.Color() }, uSun:{ value:new T.Color() }, uCloud:{ value:new T.Color() },
-    uShade:{ value:new T.Color() }, uGround:{ value:new T.Color() }, uDisc:{ value:1 }, uStars:{ value:0 }, uHdri:{ value:1 }, uAtmos:U.uAtmos, uAir:{ value:16 }, uNoise:U.uNoise, uTime:U.uTime };
+    uShade:{ value:new T.Color() }, uGround:{ value:new T.Color() }, uDisc:{ value:1 }, uStars:{ value:0 }, uHdri:{ value:1 }, uAtmos:U.uAtmos, uAir:{ value:16 }, uNoise:U.uNoise, uTime:U.uTime, uOver:{ value:0 }, uFlash:{ value:0 } };
   const vs = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
   sky.u = u;
   const mat = new T.ShaderMaterial({ uniforms:u, vertexShader:vs, fragmentShader:SKY_FS, side:T.BackSide, depthWrite:false });
   skyMesh = new T.Mesh(new T.SphereGeometry(2200, 32, 20), mat); skyMesh.renderOrder = 100; skyMesh.frustumCulled = false; scene.add(skyMesh);
   // the same sky without the sun disc is captured into an HDR environment map for lighting
-  sky.envU = Object.assign({}, u, { uDisc:{ value:0 }, uStars:{ value:0 } });
+  sky.envU = Object.assign({}, u, { uDisc:{ value:0 }, uStars:{ value:0 }, uFlash:{ value:0 } });
   envScene = new T.Scene();
   envScene.add(new T.Mesh(new T.SphereGeometry(40, 32, 20), new T.ShaderMaterial({ uniforms:sky.envU, vertexShader:vs, fragmentShader:SKY_FS, side:T.BackSide, depthWrite:false })));
   pmrem = new T.PMREMGenerator(renderer);
@@ -1585,6 +1647,16 @@ function setDaylight(t, force) {
   const fog = fx.hdri ? mix('fog') : [.5,.6,.72];
   scene.fog.color.setRGB(...fog); scene.fog.density = mix('fogD');
   sky.exposure = mix('exposure');
+  // rain: cloud covers the sun, shadows go soft and the air turns grey and thick
+  const wet = wetness();
+  u.uOver.value = wet ? (wet > 1 ? 1 : .9) : 0;
+  sky.sunI = sun.intensity * (wet > 1 ? .22 : wet ? .4 : 1); sun.intensity = sky.sunI;
+  sky.hemiI = hemi.intensity + (wet && !fx.hdri ? .2 : 0); hemi.intensity = sky.hemiI;
+  if (wet) {
+    const c = scene.fog.color, g = (c.r * .3 + c.g * .5 + c.b * .2) * (wet > 1 ? .45 : .7);
+    c.setRGB(g * .85, g * .92, g * 1.08);
+    scene.fog.density *= wet > 1 ? 1.9 : 1.55;
+  }
   if (fx.hdri && (force || Math.abs(t - envT) > .05)) {
     envT = t;
     const rt = pmrem.fromScene(envScene, 0, .1, 100);
@@ -1592,6 +1664,84 @@ function setDaylight(t, force) {
     if (envRT) envRT.dispose();
     envRT = rt;
   }
+}
+
+/* ---------- rain, lightning and thunder ---------- */
+const RAIN_DROPS = { low:1200, medium:2600, high:4800 };
+let rain = null, bolt = null, flash = 0, flashAt = 4, strikeAge = 9;
+// 0 dry, 1 rain, 2 storm. The mountain track keeps its snow.
+const wetness = () => G.theme === 'snow' ? 0 : G.weather === 'storm' ? 2 : G.weather === 'rain' ? 1 : 0;
+function buildRain() {
+  lastCam = new T.Vector3(); camVel = new T.Vector3();
+  const max = RAIN_DROPS.high, g = new T.InstancedBufferGeometry(), seed = new Float32Array(max * 3);
+  g.index = new T.BufferAttribute(new Uint16Array([0, 1, 2, 2, 1, 3]), 1);
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3));
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  g.setAttribute('aSeed', new T.InstancedBufferAttribute(seed, 3));
+  const u = { uCam:{ value:new T.Vector3() }, uFall:{ value:new T.Vector3(2, -22, 1) }, uStreak:{ value:new T.Vector3() }, uTime:U.uTime, uAlpha:{ value:.3 }, uFlash:sky.u.uFlash };
+  const mat = new T.ShaderMaterial({ uniforms:u, transparent:true, depthWrite:false,
+    vertexShader:`attribute vec3 aSeed; uniform vec3 uCam, uFall, uStreak; uniform float uTime; varying float vA;
+      void main(){ vec3 box = vec3(44.0, 22.0, 44.0);
+        vec3 p = mod(aSeed*box + uFall*uTime*(0.85 + 0.3*aSeed.x) - uCam, box) - box*0.5 + uCam;
+        vec3 q = p - uStreak*position.y;
+        vec3 side = normalize(cross(uStreak, q - cameraPosition) + vec3(1e-5));
+        q += side*position.x*0.011;
+        float d = distance(p, cameraPosition);
+        vA = smoothstep(1.5, 5.0, d)*(1.0 - smoothstep(15.0, 24.0, d))*(1.0 - 0.6*position.y);
+        gl_Position = projectionMatrix*viewMatrix*vec4(q, 1.0); }`,
+    fragmentShader:`uniform float uAlpha, uFlash; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.62, 0.72, 0.9)*(1.0 + uFlash*3.0), vA*uAlpha); }` });
+  rain = new T.Mesh(g, mat); rain.frustumCulled = false; rain.renderOrder = 3; rain.visible = false; scene.add(rain); hidden.push(rain);
+  bolt = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color:new T.Color(14, 16, 24), fog:false, side:T.DoubleSide }));
+  bolt.frustumCulled = false; bolt.visible = false; scene.add(bolt);
+}
+// a jagged fork from the cloud to the horizon, somewhere ahead of the camera
+function strike() {
+  const dir = new T.Vector3(); camera.getWorldDirection(dir);
+  const az = Math.atan2(dir.z, dir.x) + (Math.random() - .5) * 1.1, r = 900;
+  const x0 = camera.position.x + Math.cos(az) * r, z0 = camera.position.z + Math.sin(az) * r, rx = -Math.sin(az), rz = Math.cos(az);
+  const pts = [], tri = (ax, ay, bx, by, w) => pts.push(
+    x0 + rx * (ax - w), ay, z0 + rz * (ax - w), x0 + rx * (ax + w), ay, z0 + rz * (ax + w), x0 + rx * (bx - w * .8), by, z0 + rz * (bx - w * .8),
+    x0 + rx * (ax + w), ay, z0 + rz * (ax + w), x0 + rx * (bx + w * .8), by, z0 + rz * (bx + w * .8), x0 + rx * (bx - w * .8), by, z0 + rz * (bx - w * .8));
+  let x = 0, y = 390, w = 2.4;
+  while (y > 0) {
+    const nx = x + (Math.random() - .5) * 60, ny = y - 22 - Math.random() * 26;
+    tri(x, y, nx, ny, w);
+    if (Math.random() < .28) { let fx0 = nx, fy = ny, side = Math.random() < .5 ? -1 : 1; for (let i = 0; i < 3; i++) { const bx = fx0 + side * (14 + Math.random() * 26), by = fy - 12 - Math.random() * 20; tri(fx0, fy, bx, by, w * .35); fx0 = bx; fy = by; } }
+    x = nx; y = ny; w *= .93;
+  }
+  bolt.geometry.dispose(); bolt.geometry = new T.BufferGeometry();
+  bolt.geometry.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+}
+let lastCam, camVel;
+function weather(view, dt, tun) {
+  const wet = wetness(), live = view.state !== 'paused';
+  U.uRain.value = wet ? 1 : 0;
+  rain.visible = wet > 0 && tun < .5;
+  if (rain.visible) {
+    const u = rain.material.uniforms;
+    // streaks lean with the car's speed, as rain does through a windscreen
+    if (live && dt > 0) { const v = camera.position.clone().sub(lastCam).divideScalar(dt); if (v.length() > 130) v.set(0, 0, 0); camVel.lerp(v, Math.min(1, dt * 6)); }
+    u.uCam.value.copy(camera.position);
+    u.uStreak.value.copy(u.uFall.value).sub(camVel).multiplyScalar(.032);
+    u.uAlpha.value = (wet > 1 ? .5 : .38) * (1 - tun * 2);
+    rain.geometry.instanceCount = Math.round(RAIN_DROPS[quality] * (wet > 1 ? 1 : .65));
+  }
+  lastCam.copy(camera.position);
+  if (wet > 1 && live) {
+    flashAt -= dt;
+    if (flashAt <= 0) {
+      flashAt = 5 + Math.random() * 9; strikeAge = 0;
+      const near = Math.random();
+      if (fx.flash) strike();
+      if (G.thunder) G.thunder(.3 + (1 - near) * 2.2, .35 + near * .5);
+    }
+  }
+  if (live) strikeAge += dt;
+  // two quick pulses, then dark again
+  flash = wet > 1 && fx.flash ? (strikeAge < .09 ? 1 : strikeAge < .16 ? .15 : strikeAge < .5 ? .75 * (1 - (strikeAge - .16) / .34) : 0) : 0;
+  sky.u.uFlash.value = flash * .55;
+  bolt.visible = flash > .3 && tun < .5;
+  hemi.intensity = sky.hemiI + flash * 1.7 * (1 - tun);
 }
 
 /* ---------- post-processing ---------- */
@@ -1814,6 +1964,8 @@ function setCamera(view, dt) {
   camera.fov = cut ? fov : lerp(camera.fov, fov, 1 - Math.exp(-dt * 6));
   if (mode === 'menu' && aspect > 1.1) camera.setViewOffset(cssW, cssH, -cssW * .17, 0, cssW, cssH); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  // tilt steering: the view leans a little against the phone, so the horizon feels steady in your hands
+  if (view.lean && state !== 'menu' && state !== 'paused' && !G.reduced) camera.rotateZ(-clamp(view.lean * .0045, -.11, .11));
   if (shake > 0 && !G.reduced) { camera.position.x += (Math.random() - .5) * shake * .5; camera.position.y += (Math.random() - .5) * shake * .3; }
   camera.updateMatrixWorld();
   return cut;
@@ -1879,6 +2031,7 @@ function emit(view, dt, fwd) {
     if (p.boosting && !lastBoost) for (let i = 0; i < 16; i++) puff(glow, local(car, (i % 2 ? .45 : -.45), .42, -2.3), back(.6, 1), 5, { life:.35, size:.05, stretch:5, grav:-6, a:1, r:8, g:4, b:1 });
     lastBoost = p.boosting;
     wheelSpray(car, 'p', p.dist, p.x, p.speed, dt, fwd, true);
+    if (wetness() && sp > .15 && !off && tunnelAmt(mod(Math.floor(p.dist / SEG), N)) < .5) smoke(due('rain', 70 * Math.min(1, sp * 1.4), dt), [.62,.68,.8], .2, .55);
   }
   // collisions and scrapes
   for (const e of G.events.splice(0)) {
@@ -1917,7 +2070,10 @@ function update(view, dt) {
     const f = placeCar(c, r.dist, r.x, r.steer * .12, r.speed, mdt, r.sus, r.yaw);
     c.head.color.setRGB(lights ? 3.5 : .8, lights ? 3.2 : .8, lights ? 2.5 : .75);
     c.tail.color.setRGB(1.3, .03, .02);
-    if (fx.particles && !paused && state !== 'menu' && Math.abs(gap) * M < 70) wheelSpray(c, 'r' + i, r.dist, r.x, r.speed, dt, f, false);
+    if (fx.particles && !paused && state !== 'menu' && Math.abs(gap) * M < 70) {
+      wheelSpray(c, 'r' + i, r.dist, r.x, r.speed, dt, f, false);
+      if (wetness() && r.speed > G.maxs * .15) for (let k = due('wet' + i, 26, dt); k > 0; k--) puff(soft, local(c, k % 2 ? .9 : -.9, .2, -2), { x:f.tx * r.speed * M * .5, y:.8, z:f.tz * r.speed * M * .5 }, 1.5, { life:.7, size:.6, grow:2.4, drag:1.8, a:.16, r:.55, g:.6, b:.72 });
+    }
   });
   if (beacon) beacon.color.setRGB(1 + tod * 9, .8 + tod * 6, .3 + tod * 2);
   if (fx.particles) { if (!paused) emit(view, dt, fwd); soft.update(paused ? 0 : dt); glow.update(paused ? 0 : dt); }
@@ -1929,6 +2085,7 @@ let lastVPok = false;
 function draw(view, dt) {
   update(view, dt);
   const cut = setCamera(view, dt), q = Q[quality];
+  weather(view, dt, tunnelAmt(mod(Math.floor(view.race.p.dist / SEG), N)));
   // keep the shadow map centred just ahead of the camera, snapped to its texels
   const fwd = new T.Vector3(); camera.getWorldDirection(fwd);
   const focus = camera.position.clone().addScaledVector(fwd, 30); focus.y = 0;
@@ -2039,7 +2196,7 @@ async function init(game, progress) {
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(60, 1.6, .4, 4600);
   U = { uNoise:{ value:1 }, uRough:{ value:1 }, uSSS:{ value:1 }, uRefl:{ value:1 }, uTime:{ value:0 }, uReflTex:{ value:null }, uReflMatrix:{ value:new T.Matrix4() },
-    uPbr:{ value:1 }, uAtmos:{ value:1 }, uSnow:{ value:0 }, uNight:{ value:0 }, uSunW:{ value:new T.Vector3(0,1,0) }, uSunCol:{ value:new T.Color() } };
+    uPbr:{ value:1 }, uAtmos:{ value:1 }, uSnow:{ value:0 }, uNight:{ value:0 }, uRain:{ value:0 }, uSunW:{ value:new T.Vector3(0,1,0) }, uSunCol:{ value:new T.Color() } };
   patchShadows(); initPass();
   progress('Generating textures from noise', .1); await pause();
   bakeAll(); foliageTextures(); buildPost();
@@ -2051,7 +2208,7 @@ async function init(game, progress) {
   rivalCars = G.rivals.map(([, color, num], i) => makeCar(G.cars[i], color, num));
   soft = particleSystem(900, false); glow = particleSystem(900, true); buildSkids();
   progress('Lighting the sky', .92); await pause();
-  buildSky(); finishWorld();
+  buildSky(); buildRain(); finishWorld();
 }
 async function setTrack(game, progress) {
   Object.assign(G, game);
@@ -2067,6 +2224,8 @@ function setCar(style, color) {
 
 const api = {
   init, setTrack, setCar, draw, resize, adapt, at:(d, x) => at(d, x), wetAt:(d, x) => wetAt(d, x),
+  setWeather(w) { G.weather = w; envT = -9; },
+  strikeNow() { flashAt = 0; },
   fx, setFx(name, on) { fx[name] = on; if (renderer && sun) applyFx(); },
   get quality() { return quality; }, setQuality(q) { quality = q; if (renderer && sun) applyQuality(); },
   get grade() { return gradeName; }, setGrade(g) { if (GRADES[g]) gradeName = g; },
@@ -2295,8 +2454,70 @@ const RIVAL_CARS = [1, 2, 3, 4, 0, 2, 1];
 let state = 'menu', before = 'racing', diff = 1, race = null, preview = null, muted = false, clock = 0, ready = false, fxOpen = false, manual = false;
 const events = [];
 const keys = { left:false, right:false, gas:false, brake:false, boost:false, drift:false };
-const pad = { left:false, right:false, brake:false, boost:false, drift:false };
+const pad = { gas:false, brake:false, boost:false, drift:false };
+// the on-screen steering wheel: drag it round like a real one, let go and it swings back
+const wheel = { steer:0, angle:0, finger:null, at:0 }, WHEEL_LOCK = 100;   // degrees of turn each way
 let touchMode = false;
+
+/* ---------- tilt steering (phone gyroscope): turn the phone like a steering wheel ---------- */
+const tilt = { on:false, steer:0, angle:0, raw:0, seen:false };
+const TILT_FULL = { low:40, normal:28, high:18 };           // degrees of turn for full lock
+let tiltSense = 'normal';
+const canTilt = () => !!window.DeviceOrientationEvent && (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
+function onTilt(e) {
+  if (e.beta === null || e.gamma === null) return;
+  const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+  // which way is down, in the phone's own axes, then how far that leans along the screen's width
+  const downX = Math.cos(b) * Math.sin(g), downY = -Math.sin(b);
+  const turned = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  const a = ((turned % 360) + 360) % 360;
+  const across = a === 90 ? -downY : a === 270 ? downY : a === 180 ? -downX : downX;
+  tilt.raw = Math.asin(clamp(across, -1, 1)) * 180 / Math.PI;
+  tilt.seen = true;
+}
+function readTilt(dt) {
+  if (!tilt.on || !tilt.seen) { tilt.steer = tilt.angle = 0; return; }
+  tilt.angle += (tilt.raw - tilt.angle) * (1 - Math.exp(-dt * 18));          // smooths out hand shake
+  const mag = clamp((Math.abs(tilt.angle) - 2.5) / (TILT_FULL[tiltSense] - 2.5), 0, 1);
+  tilt.steer = Math.sign(tilt.angle) * Math.pow(mag, 1.25);
+}
+function showTilt() {
+  $('tiltSet').hidden = !canTilt();
+  $('tilt_' + (tilt.on ? tiltSense : 'off')).checked = true;
+  stage.classList.toggle('is-tilt', tilt.on);
+  $('tiltHint').textContent = tilt.on ? 'Turn the phone like a steering wheel. Keep screen rotation locked.' : '';
+}
+// iPhones only hand over motion data after asking, and only from a tap
+async function setTilt(value, save) {
+  let on = value !== 'off' && canTilt();
+  if (on) {
+    tiltSense = value;
+    const ask = window.DeviceOrientationEvent.requestPermission;
+    if (ask) { try { on = (await ask.call(window.DeviceOrientationEvent)) === 'granted'; } catch (e) { on = false; } }
+  }
+  tilt.on = on; tilt.steer = tilt.angle = 0;
+  removeEventListener('deviceorientation', onTilt);
+  if (on) addEventListener('deviceorientation', onTilt);
+  if (save) store('sundown.tilt', on ? tiltSense : 'off');
+  showTilt();
+  if (value !== 'off' && !on) $('tiltHint').textContent = 'Motion access was not allowed, so tilt is off.';
+}
+
+/* ---------- weather ---------- */
+const WEATHERS = ['clear', 'rain', 'storm'];
+let weather = 'clear';
+const rainy = () => track.theme !== 'snow' && weather !== 'clear';
+// how much of its dry grip the road still gives
+const roadGrip = zone => !rainy() || zone === 'tunnel' ? 1 : weather === 'storm' ? .83 : .88;
+function showWeather() {
+  const snow = track.theme === 'snow';
+  for (const w of WEATHERS) { const el = $('wx_' + w); el.checked = w === weather; el.disabled = snow; }
+  $('weatherHint').textContent = snow ? 'Frost Peak always has snow.' : weather === 'clear' ? '' : 'Wet road: brake a little earlier.';
+}
+function pickWeather(w) {
+  if (!WEATHERS.includes(w)) return;
+  weather = w; store('sundown.weather', w); GFX.setWeather(w); showWeather();
+}
 
 /* ---------- game controller (Gamepad API, standard layout: Xbox, PlayStation and most others) ---------- */
 const stick = { steer:0, gas:0, brake:0, boost:false, drift:false };
@@ -2328,6 +2549,7 @@ function pollPad() {
       if (hit(0) || hit(9)) startFull();
       else if (hit(14)) pickCar(carIdx - 1);
       else if (hit(15)) pickCar(carIdx + 1);
+      else if ((hit(12) || hit(13)) && track.theme !== 'snow') pickWeather(WEATHERS[mod(WEATHERS.indexOf(weather) + (hit(13) ? 1 : -1), 3)]);
     } else if (state === 'paused') {
       if (hit(0) || hit(9)) resume(); else if (hit(1)) quit();
     } else if (state === 'finished' && race.endShown) {
@@ -2375,7 +2597,10 @@ function audioInit() {
     const ng = ac.createGain(); ng.gain.value = 0; ns.connect(nf); nf.connect(ng); ng.connect(out); ns.start();
     const sf = ac.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 1700; sf.Q.value = 7;
     const sg = ac.createGain(); sg.gain.value = 0; ns.connect(sf); sf.connect(sg); sg.connect(out);
-    snd = { out, o1, o2, lp, eg, nf, ng, buf, sf, sg };
+    const rh = ac.createBiquadFilter(); rh.type = 'highpass'; rh.frequency.value = 900;
+    const rl = ac.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 7000;
+    const rg = ac.createGain(); rg.gain.value = 0; ns.connect(rh); rh.connect(rl); rl.connect(rg); rg.connect(out);
+    snd = { out, o1, o2, lp, eg, nf, ng, buf, sf, sg, rg };
   } catch (e) { ac = null; snd = null; }
 }
 function engineSound(on, rev, throttle, rough, wind, squeal) {
@@ -2403,6 +2628,17 @@ function thud(vol) {
   gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(.001, t + .28);
   s.connect(f); f.connect(gn); gn.connect(snd.out); s.start(t); s.stop(t + .3);
 }
+// a sharp crack, then a long low roll
+function thunder(delay, vol) {
+  if (!snd || state === 'paused') return;
+  const t = ac.currentTime + delay;
+  for (const [freq, gain, length, rate] of [[1400, vol * .5, .35, 1], [170, vol, 2.8, .55], [90, vol * .8, 3.6, .35]]) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = snd.buf; s.loop = true; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = freq;
+    g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(gain, t + (length > 1 ? .25 : .02)); g.gain.exponentialRampToValueAtTime(.001, t + length);
+    s.connect(f); f.connect(g); g.connect(snd.out); s.start(t); s.stop(t + length + .1);
+  }
+}
 function setMuted(m) {
   muted = m; store('sundown.muted', m);
   if (snd) snd.out.gain.setTargetAtTime(m ? 0 : .6, ac.currentTime, .02);
@@ -2417,7 +2653,7 @@ function toast(msg, secs) {
 }
 const fmt = t => { const c = Math.round(t * 100); return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2,'0')}.${String(c % 100).padStart(2,'0')}`; };
 const ordinal = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
-function releaseAll() { for (const k in keys) keys[k] = false; for (const k in pad) pad[k] = false; document.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on')); }
+function releaseAll() { wheel.finger = null; wheel.angle = wheel.steer = 0; drawWheel(); for (const k in keys) keys[k] = false; for (const k in pad) pad[k] = false; document.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on')); }
 function show() {
   const racing = state === 'racing' || state === 'countdown' || state === 'paused' || state === 'finished';
   $('menu').hidden = state !== 'menu' || fxOpen || !ready;
@@ -2429,7 +2665,7 @@ function show() {
   $('lamps').hidden = !(state === 'countdown' || (state === 'racing' && race.t < .7));
   if (state === 'menu') showRecord();
 }
-const bestKey = () => 'sundown.best.' + trackId + (trackId === 'sundown' ? '' : '2') + '.' + diff;   // new layouts start with fresh records
+const bestKey = () => 'sundown.best.' + trackId + (trackId === 'sundown' ? '' : '2') + (rainy() ? '.wet' : '') + '.' + diff;   // new layouts start with fresh records
 const best = () => store(bestKey()) || (trackId === 'sundown' ? store('sundown.best.' + diff) : null);
 function showRecord() {
   const r = best(), el = $('record');
@@ -2541,10 +2777,11 @@ function suspend(q, dt, ax, ay, dist, x, yaw) {
 
 function updatePlayer(dt, auto) {
   const R = race, p = R.p, seg = segAt(p.dist), C = CARS[carIdx];
-  let steerIn = (keys.right || pad.right ? 1 : 0) - (keys.left || pad.left ? 1 : 0);
+  let steerIn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   // keys and touch are all or nothing; a controller stick and triggers give every step in between
-  if (!steerIn) steerIn = stick.steer;
-  let gasAmt = keys.gas || touchMode ? 1 : stick.gas, brkAmt = keys.brake || pad.brake ? 1 : stick.brake;
+  if (!steerIn) steerIn = stick.steer || wheel.steer || tilt.steer;
+  // one thumb cannot hold the gas pedal and Drift together, so Drift keeps the gas on
+  let gasAmt = keys.gas || pad.gas || pad.drift ? 1 : stick.gas, brkAmt = keys.brake || pad.brake ? 1 : stick.brake;
   let gas = gasAmt > 0, brake = brkAmt > .08, boost = keys.boost || pad.boost || stick.boost, slide = keys.drift || pad.drift || stick.drift;
   if (auto) { steerIn = 0; slide = false; boost = false; brake = false; gas = false; }
 
@@ -2552,7 +2789,7 @@ function updatePlayer(dt, auto) {
   const off = Math.abs(p.x) > 1.08;
   let vx = p.speed * M, vy = p.vy, r = p.yawRate, slipA = wrapA(p.yaw - p.course);
   const pace = Math.abs(vx);
-  const surface = (p.ice ? .6 : 1) * (off ? .65 : 1);
+  const surface = (p.ice ? .6 : 1) * (off ? .65 : 1) * roadGrip(seg.zone);
   const G = gripAt(pace) * C.grip * surface;
   const bend = seg.curve * K0 / (SEG * M);                 // road curvature, radians per metre
 
@@ -2638,7 +2875,7 @@ function updatePlayer(dt, auto) {
     // weight moves forward under braking and back under power
     const shift = clamp(p.ax * CG_H / (WB * 60), -.1, .08);
     const loadF = WB_R / WB - shift, loadR = WB_F / WB + shift;
-    const braking = p.brk * C.brake * (p.ice ? .55 : 1) * (off ? .8 : 1);
+    const braking = p.brk * C.brake * (p.ice ? .55 : 1) * (off ? .8 : 1) * (.5 + .5 * roadGrip(seg.zone));
     const useF = Math.sqrt(1 - Math.pow(clamp(braking * .5 / G, 0, .8), 2));
     const useB = Math.sqrt(1 - Math.pow(clamp(braking * .25 / G, 0, .5), 2));
     const useD = Math.sqrt(1 - Math.pow(clamp(drive * .45 / G, 0, .7), 2));
@@ -2833,12 +3070,12 @@ function updateRivals(dt) {
     }
     target = clamp(target, -.82, .82);
     // brake in time for whatever bend is coming
-    const k = Math.min(1.02, r.skill * r.skill * boost);
+    const wetRoad = roadGrip(segAt(r.dist + SEG * 24).zone), k = Math.min(1.02, r.skill * r.skill * boost) * wetRoad;
     for (let n = 0; n <= 96; n += 6) {
       const c = Math.abs(segAt(r.dist + SEG * n).curve) * K0 / (SEG * M);
       const room = 1 - .0035 * k * (c ? 1 / c : 1e9);
       if (room <= 0) continue;
-      const v2 = 30 * k / c / room + 2 * 28 * n * SEG * M;
+      const v2 = 30 * k / c / room + 2 * 28 * (.5 + .5 * wetRoad) * n * SEG * M;
       top = Math.min(top, Math.sqrt(v2) / M);
     }
     const v = r.speed * M;
@@ -2911,7 +3148,7 @@ function step(dt) {
     R.cd += dt;
     const lit = Math.min(5, Math.floor(R.cd / .55));
     if (lit > R.lit) { R.lit = lit; tone(440, .16, 'square', .1); }
-    p.throttle = keys.gas || stick.gas > .1 ? 1 : 0;
+    p.throttle = keys.gas || pad.gas || stick.gas > .1 ? 1 : 0;
     if (R.cd > .55 * 6 + R.hold) { state = 'racing'; toast('Go!', 1); tone(880, .5, 'square', .16); show(); }
     return;
   }
@@ -3026,7 +3263,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); if (ac) ac.suspend(); } else if (ac) ac.resume(); });
-for (const [id, k] of [['tLeft','left'],['tRight','right'],['tBrake','brake'],['tDrift','drift'],['tBoost','boost']]) {
+for (const [id, k] of [['tGas','gas'],['tBrake','brake'],['tDrift','drift'],['tBoost','boost']]) {
   const el = $(id);
   const set = on => { pad[k] = on; el.classList.toggle('on', on); };
   el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) {} audioInit(); set(true); });
@@ -3038,8 +3275,11 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setTouch(t
 // Racing fills the whole screen. Browsers only allow this from a click or key press.
 function startFull() {
   if (document.fullscreenEnabled && !document.fullscreenElement) {
-    const done = stage.requestFullscreen(); if (done) done.catch(() => {});
+    const done = stage.requestFullscreen();
+    // with tilt steering, hold the screen still so it does not flip in the middle of a turn
+    if (done) done.then(() => { if (tilt.on && screen.orientation && screen.orientation.lock) return screen.orientation.lock(screen.orientation.type); }).catch(() => {});
   }
+  if (tilt.on && !tilt.seen) setTilt(tiltSense, false);    // a saved choice still needs the tap to allow it
   start();
 }
 $('bStart').onclick = startFull;
@@ -3068,7 +3308,7 @@ function initLook() {
   const auto = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
   GFX.setQuality(['low','medium','high'].includes(saved.quality) ? saved.quality : auto);
   if (saved.grade) GFX.setGrade(saved.grade);
-  if (reduced) GFX.fx.blur = false;
+  if (reduced) GFX.fx.blur = GFX.fx.flash = false;
   for (const k in GFX.fx) {
     if (saved.fx && typeof saved.fx[k] === 'boolean') GFX.fx[k] = saved.fx[k];
     const box = $('fx_' + k); box.checked = GFX.fx[k];
@@ -3089,6 +3329,7 @@ function showCar() {
   const stat = (id, v, lo, hi) => { $(id).style.width = (20 + 80 * clamp((v - lo) / (hi - lo), 0, 1)).toFixed(0) + '%'; };
   stat('sTop', C.top, .96, 1.06); stat('sAcc', C.acc, .93, 1.16); stat('sGrip', C.grip, .86, 1.24); stat('sDrift', C.drift, .7, 1.25);
   $('trackBlurb').textContent = track.blurb;
+  showWeather();
 }
 function pickCar(i, color) {
   carIdx = mod(i, CARS.length); paintColor = color || paintColor;
@@ -3107,6 +3348,7 @@ async function pickTrack(id) {
   $('tr_' + trackId).focus({ preventScroll:true });
 }
 function initGarage() {
+  initWheel();
   const box = $('swatches');
   PAINTS.forEach((color, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.style.background = color;
@@ -3117,18 +3359,60 @@ function initGarage() {
   $('carPrev').onclick = () => pickCar(carIdx - 1);
   $('carNext').onclick = () => pickCar(carIdx + 1);
   $('tr_' + trackId).checked = true;
+  document.querySelectorAll('input[name="tilt"]').forEach(r => r.addEventListener('change', () => setTilt(r.value, true)));
+  const savedTilt = store('sundown.tilt');
+  if (TILT_FULL[savedTilt] && canTilt()) {
+    if (window.DeviceOrientationEvent.requestPermission) { tilt.on = true; tiltSense = savedTilt; showTilt(); }
+    else setTilt(savedTilt, false);
+  } else showTilt();
+  document.querySelectorAll('input[name="weather"]').forEach(r => r.addEventListener('change', () => pickWeather(r.value)));
   document.querySelectorAll('input[name="track"]').forEach(r => r.addEventListener('change', () => pickTrack(r.value)));
   showCar();
 }
-const world = () => ({ segs, N, SEG, TRACK, M, K:K0, trackId, theme:track.theme, name:track.name });
+const world = () => ({ segs, N, SEG, TRACK, M, K:K0, trackId, theme:track.theme, name:track.name, weather });
 
 /* ---------- boot ---------- */
 let last = 0;
 function draw(dt) {
   if (!ready) return;
-  GFX.draw({ state, race:race || preview, results:!!(race && race.endShown) }, dt);
+  GFX.draw({ state, race:race || preview, results:!!(race && race.endShown), lean:tilt.angle }, dt);
+}
+function drawWheel() {
+  const el = $('wheel'), mag = clamp((Math.abs(wheel.angle) - 4) / (WHEEL_LOCK - 4), 0, 1);
+  wheel.steer = Math.sign(wheel.angle) * Math.pow(mag, 1.15);
+  el.firstElementChild.style.transform = `rotate(${wheel.angle.toFixed(1)}deg)`;
+  el.classList.toggle('on', wheel.finger !== null);
+  el.setAttribute('aria-valuenow', Math.round(wheel.steer * 100));
+}
+function returnWheel(dt) {
+  if (wheel.finger !== null || !wheel.angle) return;
+  wheel.angle = Math.sign(wheel.angle) * Math.max(0, Math.abs(wheel.angle) - 520 * dt);
+  drawWheel();
+}
+function initWheel() {
+  const el = $('wheel');
+  // the finger's direction from the hub, in degrees; near the hub a small slip would swing it wildly, so that is ignored
+  const read = e => { const b = el.getBoundingClientRect(), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2;
+    return Math.hypot(dx, dy) < b.width * .14 ? null : Math.atan2(dy, dx) * 180 / Math.PI; };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (wheel.finger !== null) return;
+    wheel.finger = e.pointerId; wheel.at = read(e);
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    drawWheel();
+  });
+  el.addEventListener('pointermove', e => {
+    if (e.pointerId !== wheel.finger) return;
+    const now = read(e);
+    if (now !== null && wheel.at !== null) wheel.angle = clamp(wheel.angle + mod(now - wheel.at + 180, 360) - 180, -WHEEL_LOCK, WHEEL_LOCK);
+    wheel.at = now; drawWheel();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, e => { if (e.pointerId === wheel.finger) { wheel.finger = null; drawWheel(); } });
+  el.addEventListener('contextmenu', e => e.preventDefault());
 }
 function frame(now) {
+  returnWheel(clamp((now - last) / 1000 || 0, 0, .1));
+  readTilt(clamp((now - last) / 1000 || 0, 0, .1));
+  if (snd) snd.rg.gain.setTargetAtTime(rainy() && state !== 'paused' && !document.hidden ? (weather === 'storm' ? .2 : .12) : 0, ac.currentTime, .3);
   const dt = clamp((now - last) / 1000 || 0, 0, .1); last = now;
   pollPad();
   if (!manual) {
@@ -3145,6 +3429,8 @@ async function boot(saved) {
   const savedCar = store('sundown.car');
   if (savedCar && CARS[savedCar[0]] && PAINTS.includes(savedCar[1])) [carIdx, paintColor] = savedCar;
   loadTrack((saved && saved.track) || store('sundown.track') || 'sundown');
+  const savedWeather = store('sundown.weather');
+  if (WEATHERS.includes(savedWeather)) weather = savedWeather;
   initGarage();
   if (matchMedia('(pointer: coarse)').matches) setTouch(true);
   preview = newRace();
@@ -3154,7 +3440,7 @@ async function boot(saved) {
     await (document.fonts ? Promise.race([document.fonts.load('italic 800 40px "Barlow Condensed"'), new Promise(r => setTimeout(r, 1500))]).catch(() => {}) : null);
     const size = () => GFX.resize(stage.clientWidth, stage.clientHeight);
     size();
-    await GFX.init(Object.assign(world(), { canvas:cv, carIdx, paintColor, cars:RIVAL_CARS, maxs:MAXS, road:ROAD, kinds:KINDS, rivals:RIVALS, gridDist, gridX, events, reduced,
+    await GFX.init(Object.assign(world(), { canvas:cv, carIdx, paintColor, thunder, cars:RIVAL_CARS, maxs:MAXS, road:ROAD, kinds:KINDS, rivals:RIVALS, gridDist, gridX, events, reduced,
       art:{ drawBoard, drawChevron } }), (label, f) => { $('loadStep').textContent = label; $('loadBar').style.width = f * 100 + '%'; });
     size();
     new ResizeObserver(size).observe(stage);
@@ -3168,7 +3454,7 @@ if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.cla
   diff, track:trackId, before:state === 'paused' ? before : state,
   race:race && (state === 'racing' || state === 'countdown' || state === 'paused') ? race : null
 }));
-window.__sundown = { pollPad, get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, bend:d => segAt(d).curve * K0 / (SEG * M), pickTrack, pickCar };
+window.__sundown = { wheel, returnWheel, setTilt, readTilt, tilt, pickWeather, pollPad, get state() { return state; }, get race() { return race; }, get ready() { return ready; }, set manual(v) { manual = v; }, keys, start, update, draw, hud, pause, resume, quit, openFx, get segments() { return N; }, get trackLength() { return TRACK; }, bend:d => segAt(d).curve * K0 / (SEG * M), pickTrack, pickCar };
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot);
 else boot((window.claude && window.claude.hot && window.claude.hot.data) || {});
 })();

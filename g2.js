@@ -191,10 +191,10 @@ function buildRoad() {
   for (let s = 0; s < 8; s++) grid.push(new T.Vector2(G.gridX(s), (G.gridDist(s) + SEG) * M));
   const roadMat = std({ color:lin(.085, .086, .095), map:tex.asphalt, normalMap:tex.asphaltN, normalScale:new T.Vector2(.5, .5), roughnessMap:tex.asphaltORM, aoMap:tex.asphaltORM, roughness:1, metalness:0 }, {
     key:'road', flat:.75,
-    uniforms:{ uWet:{ value:tex.wet }, uMacro:{ value:tex.macro }, uRipple:{ value:tex.waterN }, uGrid:{ value:grid }, uLen:{ value:LEN } },
+    uniforms:{ uRain:U.uRain, uWet:{ value:tex.wet }, uMacro:{ value:tex.macro }, uRipple:{ value:tex.waterN }, uGrid:{ value:grid }, uLen:{ value:LEN } },
     vsHead:'attribute vec3 aRoad; varying vec3 vRoad; uniform mat4 uReflMatrix; varying vec4 vRefl;',
     vsBody:'vRoad = aRoad; vRefl = uReflMatrix * vec4(vW, 1.0);',
-    fsHead:'varying vec3 vRoad; varying vec4 vRefl; uniform sampler2D uWet, uMacro, uRipple, uReflTex; uniform vec2 uGrid[8]; uniform float uLen; float gWet = 0.0, gPaint = 0.0;',
+    fsHead:'varying vec3 vRoad; varying vec4 vRefl; uniform sampler2D uWet, uMacro, uRipple, uReflTex; uniform vec2 uGrid[8]; uniform float uLen, uRain; float gWet = 0.0, gPaint = 0.0;',
     map:`{
       float lat = vRoad.x, dist = vRoad.y, lw = fwidth(lat);
       diffuseColor.rgb *= 1.0 - 0.28*uNoise*smoothstep(0.2, 0.0, abs(abs(lat)-0.45))*texture2D(uMacro, vec2(lat*0.7, dist*0.013)).r;
@@ -208,6 +208,8 @@ function buildRoad() {
       float wb = texture2D(uWet, vec2(lat*0.5+0.5, dist/uLen)).r;
       float wn = texture2D(uMacro, vec2(lat*1.9, dist*0.09)).r;
       gWet = smoothstep(0.4, 0.6, wb + (wn-0.5)*0.55) * uNoise * step(0.02, wb);
+      // rain soaks the whole road, with deeper puddles where water collects; tunnels stay dry
+      gWet = mix(gWet, max(gWet, 0.5 + 0.45*smoothstep(0.35, 0.75, wn + wb*0.5)), uRain*(1.0 - vRoad.z));
       diffuseColor.rgb *= mix(1.0, 0.4, gWet);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3,0.42,0.56), gWet*uSnow);   // ice patches
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.66,0.76), uSnow*smoothstep(0.55,0.95,abs(lat))*wn);
@@ -217,7 +219,7 @@ function buildRoad() {
     final:`{
       vec3 V = normalize(cameraPosition - vW);
       float F = 0.02 + 0.98*pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
-      vec2 dis = (texture2D(uRipple, vec2(vRoad.x*1.7, vRoad.y*0.16) + uTime*0.035).xy - 0.5) * 0.016;
+      vec2 dis = (texture2D(uRipple, vec2(vRoad.x*1.7, vRoad.y*0.16) + uTime*0.035).xy - 0.5) * (0.016 + 0.02*uRain);
       vec3 refl = textureLod(uReflTex, vRefl.xy/vRefl.w + dis, mix(3.5, 0.3, gWet)).rgb;
       float k = clamp(gWet*(F*1.5 + 0.2) + (1.0-gWet)*F*0.12*uRough, 0.0, 0.92) * uRefl * (1.0 - vRoad.z);
       outgoingLight = mix(outgoingLight, refl, k);

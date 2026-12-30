@@ -12,7 +12,7 @@ const Q = {
   high:   { scale:1,   dpr:1.5,  shadow:2048, ssao:16, refl:.5,  trees:1,   grass:1,   parts:1 }
 };
 let quality = 'high', gradeName = 'golden';
-const fx = { pbr:true, atmos:true, noise:true, normal:true, rough:true, ao:true, hdri:true, soft:true, reflect:true, sss:true, particles:true, blur:true, grade:true };
+const fx = { pbr:true, atmos:true, noise:true, normal:true, rough:true, ao:true, hdri:true, soft:true, reflect:true, sss:true, particles:true, blur:true, grade:true, flash:true };
 const materials = [];
 const tex = {};
 
