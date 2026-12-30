@@ -302,7 +302,7 @@ function show() {
   $('lamps').hidden = !(state === 'countdown' || (state === 'racing' && race.t < .7));
   if (state === 'menu') showRecord();
 }
-const bestKey = () => 'sundown.best.' + trackId + '.' + diff;
+const bestKey = () => 'sundown.best.' + trackId + (trackId === 'sundown' ? '' : '2') + '.' + diff;   // new layouts start with fresh records
 const best = () => store(bestKey()) || (trackId === 'sundown' ? store('sundown.best.' + diff) : null);
 function showRecord() {
   const r = best(), el = $('record');

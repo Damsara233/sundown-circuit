@@ -1,14 +1,14 @@
 /* ---------- tracks and cars ---------- */
 const TRACKS = [
   { id:'sundown', name:'Sundown', blurb:'Meadows, forest, coast and a tunnel. Midday to sunset.', theme:'sundown' },
-  { id:'dune', name:'Dune Run', blurb:'Desert speedway with long straights and two hairpins.', theme:'desert', length:3100, pace:.975,
-    pts:[[0,0],[170,0],[350,0],[600,20],[720,150],[650,300],[470,300],[380,420],[450,560],[350,650],[100,620],[-50,500],[-250,520],[-420,420],[-420,180],[-300,40],[-150,0]],
-    zones:[[0,'desert'],[.36,'rock'],[.56,'desert']] },
-  { id:'frost', name:'Frost Peak', blurb:'Tight snow bends. Icy patches slide, so drift early.', theme:'snow', length:3000, pace:.935,
-    pts:[[0,0],[110,0],[220,0],[340,80],[300,200],[420,300],[560,340],[580,480],[440,560],[300,480],[160,500],[80,620],[-80,640],[-180,520],[-100,400],[-220,300],[-340,240],[-340,80],[-200,0],[-100,0]],
-    zones:[[0,'snow'],[.4,'tunnel'],[.47,'snow']] },
-  { id:'neon', name:'Midnight Bay', blurb:'Night street race beside the water, under the lamps.', theme:'night', length:3200, pace:.945,
-    pts:[[0,0],[150,0],[300,0],[500,40],[560,180],[480,300],[520,450],[420,560],[180,580],[60,470],[-120,440],[-260,540],[-420,480],[-440,280],[-320,180],[-340,60],[-200,0],[-100,0]],
+  { id:'dune', name:'Dune Run', blurb:'Flat-out desert speedway: two huge straights and wide hairpins.', theme:'desert', length:3400, pace:.975,
+    pts:[[0,0],[200,0],[400,0],[600,0],[800,0],[900,20],[940,80],[900,145],[800,160],[650,160],[540,205],[430,265],[310,255],[200,190],[80,170],[-120,170],[-320,175],[-480,190],[-560,150],[-580,80],[-540,20],[-450,0],[-300,0],[-150,0]],
+    zones:[[0,'desert'],[.36,'rock'],[.6,'desert']] },
+  { id:'frost', name:'Frost Peak', blurb:'Mountain switchbacks, hairpin after hairpin. Icy patches slide.', theme:'snow', length:2800, pace:.935,
+    pts:[[0,0],[110,0],[230,0],[310,40],[300,110],[230,135],[60,125],[0,165],[10,230],[80,255],[250,245],[320,285],[310,355],[240,380],[60,370],[0,410],[10,475],[80,500],[260,500],[370,490],[430,420],[410,300],[470,200],[450,80],[470,-20],[420,-90],[300,-100],[140,-85],[-40,-100],[-160,-70],[-170,-20],[-100,0]],
+    zones:[[0,'snow'],[.7,'tunnel'],[.77,'snow']] },
+  { id:'neon', name:'Midnight Bay', blurb:'Night city streets with square corners and a waterfront chicane.', theme:'night', length:3000, pace:.945,
+    pts:[[0,0],[140,0],[260,0],[300,12],[312,52],[312,150],[324,190],[364,202],[470,202],[508,214],[520,254],[520,380],[508,420],[468,432],[360,432],[320,412],[280,378],[230,378],[190,412],[150,432],[20,432],[-20,420],[-32,380],[-32,300],[-44,262],[-84,250],[-180,250],[-218,238],[-230,198],[-230,52],[-218,12],[-180,0],[-90,0]],
     zones:[[0,'city'],[.2,'coast'],[.45,'city'],[.66,'tunnel'],[.73,'city']] }
 ];
 /* stats: top speed, acceleration, grip, drift angle; then braking (m/s^2), rear grip vs front, how slowly it rotates */
