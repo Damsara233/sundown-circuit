@@ -125,7 +125,59 @@ function makeCar(style, color, num) {
   const sh = new T.Mesh(new T.PlaneGeometry(2.9, 5.4), carShared.shadow); sh.rotation.x = -Math.PI / 2; sh.position.y = .025; sh.renderOrder = 1; group.add(sh);
   hidden.push(sh);
   scene.add(group);
-  return { group, body, wheels, shadow:sh, tail, head, mats:[paint, plate], roll:0, rear:-S.axle[1], side:S.track };
+  return { pipe:[.45 * (style === 4 ? .3 : 1), S.body[0][0] - .14], group, body, wheels, shadow:sh, tail, head, mats:[paint, plate], roll:0, rear:-S.axle[1], side:S.track };
+}
+/* ---------- thrusters: HDR nozzles and flames that the bloom pass picks up ---------- */
+let thrustKit = null;
+function thrusterKit() {
+  if (thrustKit) return thrustKit;
+  // additive colour that leaves alpha alone, because alpha marks the car for motion blur
+  const add = { transparent:true, depthWrite:false, blending:T.CustomBlending, blendSrc:T.OneFactor, blendDst:T.OneFactor, blendSrcAlpha:T.ZeroFactor, blendDstAlpha:T.OneFactor };
+  const flame = (near, far, radius) => {
+    const g = new T.LatheGeometry([[.085,0], [.125,.16], [.11,.38], [.07,.64], [.03,.86], [0,1]].map(([r, z]) => new T.Vector2(r * radius, z)), 18);
+    g.rotateX(-Math.PI / 2);
+    const m = new T.ShaderMaterial(Object.assign({ side:T.DoubleSide, uniforms:{ uNear:{ value:new T.Color().setRGB(...near) }, uFar:{ value:new T.Color().setRGB(...far) }, uPower:{ value:0 }, uTime:U.uTime },
+      vertexShader:`varying float vT, vFace; uniform float uTime, uPower;
+        void main(){ vT = -position.z; vec3 p = position; p.xy *= 1.0 + 0.16*sin(vT*26.0 - uTime*55.0)*vT;
+          vec4 mv = modelViewMatrix*vec4(p, 1.0); vFace = abs(dot(normalize(normalMatrix*normal), normalize(-mv.xyz)));
+          gl_Position = projectionMatrix*mv; }`,
+      fragmentShader:`uniform vec3 uNear, uFar; uniform float uPower, uTime; varying float vT, vFace;
+        void main(){ float fade = pow(clamp(1.0 - vT, 0.0, 1.0), 1.4), diamonds = 0.8 + 0.35*sin(vT*24.0 - uTime*40.0);
+          gl_FragColor = vec4(mix(uNear, uFar, smoothstep(0.05, 0.6, vT))*fade*diamonds*(0.35 + 0.65*vFace)*uPower, 1.0); }` }, add));
+    return { g, m };
+  };
+  const haloTex = canvasTex(64, 64, c => { const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, 'rgba(255,255,255,.55)'); gr.addColorStop(.6, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); });
+  return thrustKit = {
+    outer:flame([.7, 1.5, 4.2], [3.4, .8, .12], 1.15), core:flame([3.5, 4.8, 7.5], [.6, 1.6, 6], .55),
+    nozzle:new T.RingGeometry(.045, .105, 20).rotateY(Math.PI), rim:new T.MeshBasicMaterial(Object.assign({ color:0 }, add)),
+    halo:new T.SpriteMaterial(Object.assign({ map:haloTex, color:0 }, add))
+  };
+}
+function addThrusters(car) {
+  const k = thrusterKit(), [x, z] = car.pipe;
+  car.thrust = [-x, x].map(px => {
+    const g = new T.Group(); g.position.set(px, .42, z); car.body.add(g);
+    const nozzle = new T.Mesh(k.nozzle, k.rim), outer = new T.Mesh(k.outer.g, k.outer.m), core = new T.Mesh(k.core.g, k.core.m), halo = new T.Sprite(k.halo);
+    halo.position.z = -.14; outer.visible = core.visible = halo.visible = false;
+    g.add(nozzle, outer, core, halo);
+    return { outer, core, halo };
+  });
+  car.power = 0;
+}
+function fireThrusters(car, p, dt, racing) {
+  const k = thrusterKit(), want = !racing ? 0 : p.boosting ? 1 : p.kick > 0 ? .7 : 0;
+  car.power += (want - car.power) * Math.min(1, dt * (want > car.power ? 16 : 7));
+  const on = car.power > .02, flick = G.reduced ? 1 : .88 + .24 * R_(), pw = car.power * flick;
+  for (const t of car.thrust) {
+    t.outer.visible = t.core.visible = t.halo.visible = on;
+    t.outer.scale.set(1, 1, .35 + 1.15 * pw); t.core.scale.set(1, 1, .2 + .7 * pw);
+    t.halo.scale.setScalar(.22 + .36 * pw);
+  }
+  k.outer.m.uniforms.uPower.value = k.core.m.uniforms.uPower.value = pw;
+  k.halo.color.setRGB(.35 * pw, .6 * pw, 1.5 * pw);
+  // a dull ember on the throttle, white hot on boost
+  const ember = racing && p.throttle ? .5 : .08;
+  k.rim.color.setRGB(ember + 3 * pw, ember * .22 + 3.4 * pw, ember * .05 + 6.5 * pw);
 }
 function removeCar(car) {
   scene.remove(car.group);
@@ -701,10 +753,10 @@ function emit(view, dt, fwd) {
     else if (state === 'countdown' && p.throttle) smoke(due('rev', 30, dt), [.6,.6,.62], .28, .4);
     if (sp < .25) for (let i = due('pipe', p.throttle ? 16 : 6, dt); i > 0; i--) puff(soft, local(car, (i % 2 ? 1 : -1) * .45, .42, -2.35), back(.3, .3), .5, { life:1, size:.18, grow:.9, drag:1.5, a:.22, r:.45*dim, g:.45*dim, b:.5*dim });
     if (p.boosting) for (let i = 0; i < 2; i++) for (let k = 0; k < 3; k++) {
-      const o = local(car, i ? .45 : -.45, .42, -2.3 - R_() * .15);
-      puff(glow, o, back(.93 - k * .02, 0), .25, { life:.05 + R_() * .05, size:.3 - k * .06, grow:-1.6, a:1, r:k ? 6 : 1.2, g:k ? 2.2 - k * .5 : 2.2, b:k ? .4 : 7 });
+      const o = local(car, i ? car.pipe[0] : -car.pipe[0], .42, car.pipe[1] - R_() * .15);
+      puff(glow, o, back(.93 - k * .02, 0), .25, { life:.05 + R_() * .05, size:.17 - k * .04, grow:-1, a:.4, r:k ? 2.6 : .5, g:k ? 1 - k * .2 : 1, b:k ? .2 : 3 });
     }
-    if (p.boosting && !lastBoost) for (let i = 0; i < 16; i++) puff(glow, local(car, (i % 2 ? .45 : -.45), .42, -2.3), back(.6, 1), 5, { life:.35, size:.05, stretch:5, grav:-6, a:1, r:8, g:4, b:1 });
+    if (p.boosting && !lastBoost) for (let i = 0; i < 16; i++) puff(glow, local(car, (i % 2 ? 1 : -1) * car.pipe[0], .42, car.pipe[1]), back(.6, 1), 5, { life:.35, size:.05, stretch:5, grav:-6, a:1, r:8, g:4, b:1 });
     lastBoost = p.boosting;
     wheelSpray(car, 'p', p.dist, p.x, p.speed, dt, fwd, true);
     if (wetness() && sp > .15 && !off && tunnelAmt(mod(Math.floor(p.dist / SEG), N)) < .5) smoke(due('rain', 70 * Math.min(1, sp * 1.4), dt), [.62,.68,.8], .2, .55);
@@ -738,6 +790,7 @@ function update(view, dt) {
   const tun = tunnelAmt(mod(Math.floor(p.dist / SEG), N));
   playerCar.tail.color.setRGB(p.braking ? 9 : 1.3, p.braking ? .35 : .03, .02);
   const lights = night || tod > .62 || tun > .3;
+  fireThrusters(playerCar, p, mdt, state === 'racing' || state === 'countdown' || state === 'finished');
   playerCar.head.color.setRGB(lights ? 4 : .8, lights ? 3.7 : .8, lights ? 2.9 : .75);
   race.rivals.forEach((r, i) => {
     const c = rivalCars[i], gap = mod(r.dist - p.dist + TRACK / 2, TRACK) - TRACK / 2;
@@ -805,7 +858,7 @@ function draw(view, dt) {
   u.uInvVP.value.copy(vp).invert();
   // shutter length is measured in time, so blur does not depend on the frame rate
   u.uBlur.value = fx.blur && lastVPok && !cut && dt > 0 && view.state !== 'paused' && view.state !== 'menu' ? .65 * clamp((1 / 60) / dt, .12, 1.6) : 0;
-  u.uAO.value = fx.ao ? .9 : 0; u.uBloom.value = G.theme === 'night' ? .5 : .22; u.uExposure.value = fx.hdri ? sky.exposure : 1.05; u.uGrade.value = fx.grade ? 1 : 0;
+  u.uAO.value = fx.ao ? .9 : 0; u.uBloom.value = (G.theme === 'night' ? .5 : .22) + .04 * playerCar.power; u.uExposure.value = fx.hdri ? sky.exposure : 1.05; u.uGrade.value = fx.grade ? 1 : 0;
   u.uLift.value.set(...g.lift); u.uGain.value.set(...g.gain); u.uShadow.value.set(...g.shadow); u.uHigh.value.set(...g.high);
   u.uSat.value = g.sat; u.uContrast.value = g.contrast; u.uVig.value = g.vig; u.uGrain.value = G.reduced ? 0 : g.grain;
   pass(post.comp, rtLDR);
@@ -881,6 +934,7 @@ async function init(game, progress) {
   progress('Rolling out the cars', .82); await pause();
   buildCarShared();
   playerCar = makeCar(G.carIdx, G.paintColor, 7);
+  addThrusters(playerCar);
   rivalCars = G.rivals.map(([, color, num], i) => makeCar(G.cars[i], color, num));
   soft = particleSystem(900, false); glow = particleSystem(900, true); buildSkids();
   progress('Lighting the sky', .92); await pause();
@@ -895,6 +949,7 @@ function setCar(style, color) {
   if (!playerCar) return;
   removeCar(playerCar);
   playerCar = makeCar(style, color, 7);
+  addThrusters(playerCar);
   finishWorld();
 }
 
